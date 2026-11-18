@@ -23,6 +23,7 @@ use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
+use Daycry\Auth\Interfaces\HmacTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\JwksProviderInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
@@ -42,6 +43,7 @@ use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
 use Daycry\Auth\Models\AccessTokenRepository;
+use Daycry\Auth\Models\HmacTokenRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
 use Daycry\Auth\Models\UserIdentityModel;
@@ -96,6 +98,23 @@ class Services extends BaseService
         }
 
         return new HttpJwksProvider();
+    }
+
+    // --- Factors & credential sources (HMAC keys, SMS 2FA, LDAP) ---------
+
+    /**
+     * HMAC-SHA256 request-signing keys (the `hmac` authenticator).
+     */
+    public static function hmacTokenRepository(bool $getShared = true): HmacTokenRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('hmacTokenRepository');
+        }
+
+        /** @var UserIdentityModel $identityModel */
+        $identityModel = model(UserIdentityModel::class);
+
+        return new HmacTokenRepository($identityModel);
     }
 
     /**

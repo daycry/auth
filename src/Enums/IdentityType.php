@@ -31,6 +31,12 @@ enum IdentityType: string
     case WEBAUTHN       = 'webauthn';
     case MAGIC_CODE     = 'magic_code';
 
+    // Factors & credential sources (HMAC keys, SMS 2FA, LDAP)
+    case HMAC_SHA256 = 'hmac_sha256';
+    case PHONE       = 'phone';
+    case SMS_2FA     = 'sms_2fa';
+    case LDAP        = 'ldap';
+
     /**
      * Build the identity type string for a dynamic OAuth provider.
      *

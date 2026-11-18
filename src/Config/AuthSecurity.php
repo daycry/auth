@@ -612,4 +612,23 @@ class AuthSecurity extends BaseConfig
     public bool $webauthnConditionalUi = true;
 
     public bool $webauthnAutoUpgrade = false;
+
+    /**
+     * ////////////////////////////////////////////////////////////////////
+     * HMAC-SHA256 REQUEST SIGNING (authenticator alias `hmac`)
+     * ////////////////////////////////////////////////////////////////////
+     * See docs/21-hmac-authentication.md.
+     */
+
+    /**
+     * Maximum clock skew, in seconds, between `X-Auth-Timestamp` and the
+     * server clock. Nonces are remembered for twice this window.
+     */
+    public int $hmacTimestampTolerance = 300;
+
+    /**
+     * Largest request body (bytes) that is hashed for an HMAC signature;
+     * bigger requests are refused.
+     */
+    public int $hmacMaxBodySize = 1_048_576;
 }

@@ -62,6 +62,14 @@ class AuditLogger implements AuditLoggerInterface
     public const EVENT_SUSPICIOUS_LOGIN       = 'login.suspicious';
     public const EVENT_USER_ANONYMIZED        = 'user.anonymized';
 
+    // Factors & credential sources (HMAC keys, SMS 2FA, LDAP)
+    public const EVENT_HMAC_KEY_CREATED   = 'token.hmac_created';
+    public const EVENT_HMAC_KEY_REVOKED   = 'token.hmac_revoked';
+    public const EVENT_PHONE_VERIFIED     = 'phone.verified';
+    public const EVENT_PHONE_REMOVED      = 'phone.removed';
+    public const EVENT_LDAP_GROUPS_SYNCED = 'ldap.groups_synced';
+    public const EVENT_LDAP_PROVISIONED   = 'ldap.provisioned';
+
     /**
      * Records a single audit event.
      *

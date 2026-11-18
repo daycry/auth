@@ -72,12 +72,14 @@ class TokenScopeFilter extends AbstractAuthFilter
     }
 
     /**
-     * Returns the current access token in use for the authenticated request,
-     * or null when no compatible authenticator is active.
+     * Returns the current access token in use for the authenticated request
+     * (an access token, or the HMAC key that signed the request — both share
+     * the same scope semantics), or null when no compatible authenticator is
+     * active.
      */
     protected function resolveCurrentAccessToken(User $user): ?AccessToken
     {
-        $token = $user->currentAccessToken();
+        $token = $user->currentAccessToken() ?? $user->currentHmacToken();
 
         return $token instanceof AccessToken ? $token : null;
     }

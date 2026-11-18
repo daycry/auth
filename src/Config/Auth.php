@@ -19,6 +19,7 @@ use Daycry\Auth\Authentication\Actions\EmailActivator;
 use Daycry\Auth\Authentication\Actions\Totp2FA;
 use Daycry\Auth\Authentication\Actions\Webauthn2FA;
 use Daycry\Auth\Authentication\Authenticators\AccessToken;
+use Daycry\Auth\Authentication\Authenticators\HmacSha256;
 use Daycry\Auth\Authentication\Authenticators\JWT;
 use Daycry\Auth\Authentication\Authenticators\Session;
 use Daycry\Auth\Authentication\JWT\Adapters\DaycryJWTAdapter;
@@ -97,6 +98,7 @@ class Auth extends BaseConfig
         'access_token' => AccessToken::class,
         'session'      => Session::class,
         'jwt'          => JWT::class,
+        'hmac'         => HmacSha256::class, // HMAC-SHA256 request signing (opt-in: add to a filter/chain)
     ];
 
     /**
@@ -138,6 +140,7 @@ class Auth extends BaseConfig
     public array $authenticatorHeader = [
         'access_token' => 'X-API-KEY',
         'jwt'          => 'Authorization',
+        'hmac'         => 'Authorization',
     ];
 
     /**
