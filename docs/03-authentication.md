@@ -612,6 +612,11 @@ user_id=42&refresh_token=a3f8c2d1e4b7...
 
 > The old refresh token is immediately revoked. Store the new one.
 
+> With [DPoP](30-dpop.md) enabled, a request carrying a `DPoP` proof receives
+> `"token_type": "DPoP"` tokens bound to the proof key; bound tokens must then be
+> sent as `Authorization: DPoP <token>` with a fresh proof, and a bound refresh
+> token only rotates with a proof from the same key.
+
 ### Logout (Revoke Refresh Token)
 
 ```http

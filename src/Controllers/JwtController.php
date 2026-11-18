@@ -13,10 +13,13 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Controllers;
 
+use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Exceptions\DpopException;
 use Daycry\Auth\Interfaces\JWTAdapterInterface;
+use Daycry\Auth\Interfaces\SenderConstrainedRefreshTokenInterface;
 use Daycry\Auth\Validation\ValidationRules;
 
 /**
@@ -56,6 +59,12 @@ class JwtController extends BaseAuthController
         $rules    = $this->getValidationRules();
         $postData = $this->authRequestData();
 
+        // DPoP (RFC 9449): validate the proof before anything else.
+        $jkt = null;
+        if (($denied = $this->resolveDpopKey($jkt)) !== null) {
+            return $denied;
+        }
+
         if (! $this->validateRequest($postData, $rules)) {
             return $this->response->setStatusCode(422)->setJSON([
                 'message' => $this->validator->getErrors(),
@@ -82,7 +91,7 @@ class JwtController extends BaseAuthController
 
         $authenticator->getLockoutManager()->resetOnSuccess($user);
 
-        return $this->response->setJSON($this->buildTokenResponse($user, null, $mfaVerified));
+        return $this->response->setJSON($this->buildTokenResponse($user, null, $mfaVerified, $jkt));
     }
 
     /**
@@ -120,13 +129,30 @@ class JwtController extends BaseAuthController
             return $denied;
         }
 
+        // A DPoP-bound family only rotates with a proof signed by its key; the
+        // token is not consumed when the proof is missing or from another key.
+        $boundJkt = $identity !== null && $repository instanceof SenderConstrainedRefreshTokenInterface
+            ? $repository->refreshTokenKey($identity)
+            : null;
+        $jkt = null;
+        if (($denied = $this->resolveDpopKey($jkt, $boundJkt !== null)) !== null) {
+            return $denied;
+        }
+        if ($boundJkt !== null && ($jkt === null || ! hash_equals($boundJkt, $jkt))) {
+            return $this->dpopError(DpopException::invalid('proof key does not match the refresh token binding'));
+        }
+
         $replacement = bin2hex(random_bytes(32));
         $expiresAt   = Time::now()->addSeconds((int) setting('AuthSecurity.jwtRefreshLifetime'))->format('Y-m-d H:i:s');
         if (! service('jwtTokenRepository')->rotateRefreshToken($userId, $refreshToken, $replacement, $expiresAt)) {
             return $this->response->setStatusCode(401)->setJSON(['message' => lang('Auth.invalidRefreshToken')]);
         }
+        // An unbound family presented with a proof is upgraded to that key.
+        if ($jkt !== null && $boundJkt === null) {
+            $this->bindRefreshToken($userId, $replacement, $jkt);
+        }
 
-        return $this->response->setJSON($this->buildTokenResponse($user, $replacement, $mfaVerified));
+        return $this->response->setJSON($this->buildTokenResponse($user, $replacement, $mfaVerified, $jkt));
     }
 
     /**
@@ -150,6 +176,67 @@ class JwtController extends BaseAuthController
         }
 
         return $this->response->setJSON(['message' => lang('Auth.successLogout')]);
+    }
+
+    /**
+     * Validates the request's DPoP proof when DPoP is enabled (or the refresh
+     * token is bound) and stores its key thumbprint in $jkt. Returns an error
+     * response when the proof is invalid, or missing while required.
+     */
+    protected function resolveDpopKey(?string &$jkt, bool $bound = false): ?ResponseInterface
+    {
+        $config = (array) (setting('AuthSecurity.dpop') ?? []);
+        $jkt    = null;
+
+        if (empty($config['enabled']) && ! $bound) {
+            return null;
+        }
+
+        $proof = $this->request->getHeaderLine('DPoP');
+        if ($proof === '') {
+            return ! empty($config['required']) || $bound
+                ? $this->dpopError(DpopException::invalid('missing proof'))
+                : null;
+        }
+
+        try {
+            $jkt = service('dpopProofValidator')->validate($proof, $this->request->getMethod(), (string) $this->request->getUri());
+        } catch (DpopException $e) {
+            return $this->dpopError($e);
+        }
+
+        return null;
+    }
+
+    /**
+     * RFC 9449 section 5 token-endpoint error (400) with an optional fresh nonce.
+     */
+    protected function dpopError(DpopException $e): ResponseInterface
+    {
+        log_message('info', 'DPoP proof rejected at the token endpoint: {message}', ['message' => $e->getMessage()]);
+
+        if ($e->nonce !== null) {
+            $this->response->setHeader('DPoP-Nonce', $e->nonce);
+        }
+
+        return $this->response->setStatusCode(400)
+            ->setHeader('Cache-Control', 'no-store')
+            ->setJSON(['error' => $e->error, 'message' => lang('Auth.badToken')]);
+    }
+
+    /**
+     * Binds a refresh token to a DPoP key; fails closed when the configured
+     * repository cannot store the binding.
+     */
+    protected function bindRefreshToken(int $userId, string $rawRefresh, string $jkt): void
+    {
+        $repository = service('jwtTokenRepository');
+
+        if (! $repository instanceof SenderConstrainedRefreshTokenInterface) {
+            throw new LogicException('DPoP needs a jwtTokenRepository implementing ' . SenderConstrainedRefreshTokenInterface::class . '.');
+        }
+
+        $repository->bindRefreshTokenKey($userId, $rawRefresh, $jkt);
     }
 
     /**
@@ -204,19 +291,24 @@ class JwtController extends BaseAuthController
      *
      * @return array<string, mixed>
      */
-    private function buildTokenResponse(object $user, ?string $rotatedRefresh = null, bool $mfaVerified = false): array
+    private function buildTokenResponse(object $user, ?string $rotatedRefresh = null, bool $mfaVerified = false, ?string $jkt = null): array
     {
         // Generate access token via the configured JWT adapter. The payload
         // embeds the user's current token_version so the token can be revoked
         // wholesale (ban / password change) without a per-token denylist.
         $adapterClass = setting('Auth.jwtAdapter');
         /** @var JWTAdapterInterface $adapter */
-        $adapter     = new $adapterClass();
-        $accessToken = $adapter->encode([
+        $adapter = new $adapterClass();
+        $payload = [
             'uid' => $user->id,
             'tv'  => (int) ($user->token_version ?? 0),
             'mfa' => $mfaVerified,
-        ]);
+        ];
+        if ($jkt !== null) {
+            // RFC 9449 section 6: confirmation claim with the JWK SHA-256 thumbprint.
+            $payload['cnf'] = ['jkt' => $jkt];
+        }
+        $accessToken = $adapter->encode($payload);
 
         // Generate and persist a new refresh token
         $rawRefresh = $rotatedRefresh ?? bin2hex(random_bytes(32));
@@ -226,13 +318,16 @@ class JwtController extends BaseAuthController
 
         if ($rotatedRefresh === null) {
             service('jwtTokenRepository')->createRefreshToken((int) $user->id, $rawRefresh, $expiresAt, $mfaVerified);
+            if ($jkt !== null) {
+                $this->bindRefreshToken((int) $user->id, $rawRefresh, $jkt);
+            }
         }
 
         return [
             'access_token'  => $accessToken,
             'refresh_token' => $rawRefresh,
             'user_id'       => $user->id,
-            'token_type'    => 'Bearer',
+            'token_type'    => $jkt === null ? 'Bearer' : 'DPoP',
         ];
     }
 }

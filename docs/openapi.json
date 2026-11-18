@@ -785,7 +785,8 @@
                     "token_type": {
                       "type": "string",
                       "enum": [
-                        "Bearer"
+                        "Bearer",
+                        "DPoP"
                       ]
                     }
                   }
@@ -794,7 +795,7 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request, or a DPoP proof error: error=invalid_dpop_proof | use_dpop_nonce (with a DPoP-Nonce header)"
           },
           "401": {
             "description": "Authentication failed or missing"
@@ -853,7 +854,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "description": "RFC 9449 proof JWT (AuthSecurity::$dpop). Required when dpop.required is on, and for refresh tokens bound to a key.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          }
+        ]
       }
     },
     "/auth/jwt/refresh": {
@@ -885,7 +898,8 @@
                     "token_type": {
                       "type": "string",
                       "enum": [
-                        "Bearer"
+                        "Bearer",
+                        "DPoP"
                       ]
                     }
                   }
@@ -894,7 +908,7 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request, or a DPoP proof error: error=invalid_dpop_proof | use_dpop_nonce (with a DPoP-Nonce header)"
           },
           "401": {
             "description": "Authentication failed or missing"
@@ -943,7 +957,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "description": "RFC 9449 proof JWT (AuthSecurity::$dpop). Required when dpop.required is on, and for refresh tokens bound to a key.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          }
+        ]
       }
     },
     "/auth/jwt/logout": {

@@ -21,6 +21,7 @@ use Daycry\Auth\Authorization\GroupPermissionRepository;
 use Daycry\Auth\Config\Auth as AuthConfig;
 use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
+use Daycry\Auth\Interfaces\DpopProofValidatorInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
 use Daycry\Auth\Interfaces\JwksProviderInterface;
@@ -36,6 +37,7 @@ use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
+use Daycry\Auth\Libraries\Dpop\DpopProofValidator;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
 use Daycry\Auth\Libraries\SecurityNotifier;
@@ -389,6 +391,18 @@ class Services extends BaseService
         }
 
         return new TokenIntrospector();
+    }
+
+    /**
+     * DPoP proof validation (RFC 9449) for the JWT endpoints and authenticator.
+     */
+    public static function dpopProofValidator(bool $getShared = true): DpopProofValidatorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('dpopProofValidator');
+        }
+
+        return new DpopProofValidator();
     }
 
     /**

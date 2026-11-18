@@ -15,6 +15,7 @@ namespace Daycry\Auth\Authentication\Authenticators;
 
 use CodeIgniter\Exceptions\RuntimeException;
 use CodeIgniter\HTTP\Request;
+use Daycry\Auth\Exceptions\DpopException;
 use Daycry\Auth\Interfaces\AuthenticatorInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Models\LoginModel;
@@ -141,10 +142,94 @@ class JWT extends StatelessAuthenticator implements AuthenticatorInterface
             ]);
         }
 
+        // DPoP (RFC 9449): a bound token needs the DPoP scheme and a proof
+        // signed by the bound key; unbound tokens fail when DPoP is required.
+        $denied = $this->checkSenderConstraint($payload, (string) $credentials['token']);
+        if ($denied instanceof Result) {
+            return $denied;
+        }
+
         return new Result([
             'success'   => true,
             'extraInfo' => $user,
         ]);
+    }
+
+    /**
+     * Enforces the sender constraint of a token (`cnf.jkt`). Bound tokens are
+     * checked even when DPoP is disabled later, so they can never be replayed
+     * as plain Bearer tokens.
+     */
+    protected function checkSenderConstraint(mixed $payload, string $token): ?Result
+    {
+        $data = is_array($payload) || is_object($payload) ? (array) $payload : [];
+        $cnf  = $data['cnf'] ?? null;
+        $cnf  = is_object($cnf) ? (array) $cnf : $cnf;
+        $jkt  = is_array($cnf) && is_string($cnf['jkt'] ?? null) && $cnf['jkt'] !== '' ? $cnf['jkt'] : null;
+
+        $dpop   = (array) (setting('AuthSecurity.dpop') ?? []);
+        $scheme = $this->requestScheme($token);
+
+        if ($jkt === null) {
+            if ($scheme === 'dpop' || (! empty($dpop['enabled']) && ! empty($dpop['required']))) {
+                return $this->senderConstraintFailure('invalid_token');
+            }
+
+            return null;
+        }
+
+        if ($scheme !== 'dpop') {
+            return $this->senderConstraintFailure('invalid_token');
+        }
+
+        try {
+            $proofJkt = service('dpopProofValidator')->validate(
+                $this->request->getHeaderLine('DPoP'),
+                $this->request->getMethod(),
+                (string) $this->request->getUri(),
+                $token,
+            );
+        } catch (DpopException $e) {
+            log_message('info', 'DPoP proof rejected: {message}', ['message' => $e->getMessage()]);
+
+            return $this->senderConstraintFailure($e->error, $e->nonce);
+        }
+
+        return hash_equals($jkt, $proofJkt) ? null : $this->senderConstraintFailure('invalid_dpop_proof');
+    }
+
+    /**
+     * Failed Result plus the RFC 9449 §7.1 challenge on the shared response.
+     */
+    protected function senderConstraintFailure(string $error, ?string $nonce = null): Result
+    {
+        $algorithms = implode(' ', (array) ((setting('AuthSecurity.dpop') ?? [])['algorithms'] ?? []));
+        $response   = service('response');
+        $response->setHeader('WWW-Authenticate', sprintf('DPoP error="%s", algs="%s"', $error, $algorithms));
+        if ($nonce !== null) {
+            $response->setHeader('DPoP-Nonce', $nonce);
+        }
+
+        return new Result([
+            'success' => false,
+            'reason'  => lang('Auth.badToken'),
+        ]);
+    }
+
+    /**
+     * Scheme the token was presented with: `dpop` or `bearer` when it is the
+     * token of the current request, otherwise `bearer` (a token handed to
+     * check() directly cannot carry a proof).
+     */
+    protected function requestScheme(string $token): string
+    {
+        $header = trim($this->request->getHeaderLine(service('settings')->get('Auth.authenticatorHeader')[$this->method]));
+
+        if (preg_match('/^DPoP\s+(\S+)$/i', $header, $matches) === 1 && hash_equals($matches[1], $token)) {
+            return 'dpop';
+        }
+
+        return 'bearer';
     }
 
     /**
@@ -174,6 +259,11 @@ class JWT extends StatelessAuthenticator implements AuthenticatorInterface
         // followed by whitespace: "BearerX" is not a Bearer credential.
         if (preg_match('/^Bearer(?:\s+(.*))?$/is', $token, $matches) === 1) {
             return trim($matches[1] ?? '');
+        }
+
+        // RFC 9449 §7.1: DPoP-bound tokens use the DPoP scheme.
+        if (preg_match('/^DPoP\s+(\S+)$/i', $token, $matches) === 1) {
+            return $matches[1];
         }
 
         return $token;

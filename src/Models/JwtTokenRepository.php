@@ -18,6 +18,7 @@ use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Enums\IdentityType;
 use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
+use Daycry\Auth\Interfaces\SenderConstrainedRefreshTokenInterface;
 use Daycry\Auth\Services\AuditLogger;
 use Throwable;
 
@@ -26,7 +27,7 @@ use Throwable;
  *
  * Encapsulates JWT refresh token CRUD from UserIdentityModel.
  */
-class JwtTokenRepository implements JwtTokenRepositoryInterface
+class JwtTokenRepository implements JwtTokenRepositoryInterface, SenderConstrainedRefreshTokenInterface
 {
     public function __construct(
         private readonly UserIdentityModel $identityModel,
@@ -48,15 +49,20 @@ class JwtTokenRepository implements JwtTokenRepositoryInterface
     /**
      * Store a hashed token in the same family as its predecessor.
      */
-    private function storeRefreshToken(int $userId, string $rawToken, string $expiresAt, string $family, bool $mfaVerified = false): void
+    private function storeRefreshToken(int $userId, string $rawToken, string $expiresAt, string $family, bool $mfaVerified = false, ?string $jkt = null): void
     {
+        $extra = ['mfa_verified' => $mfaVerified];
+        if ($jkt !== null) {
+            $extra['dpop_jkt'] = $jkt;
+        }
+
         $this->identityModel->create([
             'user_id'        => $userId,
             'type'           => IdentityType::JWT_REFRESH->value,
             'secret'         => hash('sha256', $rawToken),
             'expires'        => $expiresAt,
             'refresh_family' => $family,
-            'extra'          => json_encode(['mfa_verified' => $mfaVerified], JSON_THROW_ON_ERROR),
+            'extra'          => json_encode($extra, JSON_THROW_ON_ERROR),
         ]);
     }
 
@@ -108,7 +114,14 @@ class JwtTokenRepository implements JwtTokenRepositoryInterface
                 return false;
             }
             $metadata = json_decode((string) $identity->extra, true);
-            $this->storeRefreshToken($userId, $replacement, $expiresAt, $family, is_array($metadata) && ($metadata['mfa_verified'] ?? false) === true);
+            $this->storeRefreshToken(
+                $userId,
+                $replacement,
+                $expiresAt,
+                $family,
+                is_array($metadata) && ($metadata['mfa_verified'] ?? false) === true,
+                $this->refreshTokenKey($identity),
+            );
             if (! $db->transStatus() || ! $db->transCommit()) {
                 throw new DatabaseException('Refresh-token rotation could not commit.');
             }
@@ -180,5 +193,38 @@ class JwtTokenRepository implements JwtTokenRepositoryInterface
         }
 
         service('auditLogger')->record(AuditLogger::EVENT_REFRESH_TOKEN_REVOKED, $userId, $metadata);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Stored as `dpop_jkt` in the identity's `extra` JSON; rotation copies it.
+     */
+    public function bindRefreshTokenKey(int $userId, string $rawToken, string $jkt): void
+    {
+        $identity = $this->identityModel->where('user_id', $userId)
+            ->where('type', IdentityType::JWT_REFRESH->value)
+            ->where('secret', hash('sha256', $rawToken))->first();
+        if ($identity === null) {
+            throw new DatabaseException('Refresh token to bind was not found.');
+        }
+
+        $extra             = json_decode((string) $identity->extra, true);
+        $extra             = is_array($extra) ? $extra : [];
+        $extra['dpop_jkt'] = $jkt;
+
+        if ($this->identityModel->builder()->where('id', $identity->id)->update(['extra' => json_encode($extra, JSON_THROW_ON_ERROR)]) === false) {
+            throw new DatabaseException('Refresh token could not be bound.');
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function refreshTokenKey(UserIdentity $identity): ?string
+    {
+        $extra = json_decode((string) $identity->extra, true);
+
+        return is_array($extra) && is_string($extra['dpop_jkt'] ?? null) && $extra['dpop_jkt'] !== '' ? $extra['dpop_jkt'] : null;
     }
 }
