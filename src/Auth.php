@@ -159,6 +159,10 @@ class Auth
         if (! (bool) (setting('AuthSecurity.webauthnEnabled') ?? false)) {
             $disabledGroups[] = 'webauthn';
         }
+        // Same for the OpenID Connect provider (AuthIdentityProvider).
+        if (! (bool) (setting('AuthIdentityProvider.enabled') ?? false)) {
+            $disabledGroups[] = 'oidc';
+        }
 
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {

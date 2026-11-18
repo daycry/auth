@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Daycry\Auth\Services;
 
 use CodeIgniter\I18n\Time;
+use Config\Database;
 use Daycry\Auth\Authentication\Authenticators\AccessToken;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Enums\IdentityType;
@@ -71,6 +72,7 @@ class UserDataExporter implements UserDataExporterInterface
             'audit_log'        => $this->collectAuditLog($user),
             'password_history' => $this->collectPasswordHistoryMeta($user),
             'backup_codes'     => $this->collectBackupCodesMeta($user),
+            'connected_apps'   => $this->collectConnectedApps($user),
         ];
     }
 
@@ -226,5 +228,35 @@ class UserDataExporter implements UserDataExporterInterface
         $used      = $backup->where('user_id', $user->id)->where('used_at !=')->countAllResults();
 
         return ['remaining' => $remaining, 'used' => $used];
+    }
+
+    /**
+     * Applications the user granted access through the OpenID Connect
+     * provider (empty while its tables were never migrated).
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function collectConnectedApps(User $user): array
+    {
+        $db    = Database::connect(setting('Auth.DBGroup'));
+        $table = (string) (setting('Auth.tables')['oidc_consents'] ?? 'auth_oidc_consents');
+        if (! $db->tableExists($db->prefixTable($table), false)) {
+            return [];
+        }
+
+        $consents = service('oidcConsentRepository')->activeForUser((int) $user->id);
+        $this->assertWithinLimit(count($consents));
+        $result = [];
+
+        foreach ($consents as $consent) {
+            $result[] = [
+                'client_id'  => $consent->client_id,
+                'name'       => $consent->client_name,
+                'scopes'     => $consent->scopeList(),
+                'granted_at' => (string) $consent->granted_at,
+            ];
+        }
+
+        return $result;
     }
 }

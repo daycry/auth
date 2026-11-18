@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Services;
 
+use CodeIgniter\Database\BaseConnection;
 use Config\Database;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
@@ -62,6 +63,7 @@ class UserAnonymizer implements UserAnonymizerInterface
             model(WebAuthnCredentialModel::class)->where('user_id', $userId)->delete();
             model(TotpBackupCodeModel::class)->where('user_id', $userId)->delete();
             model(PasswordHistoryModel::class)->where('user_id', $userId)->delete();
+            $this->eraseOidcGrants($db, $userId);
 
             $logins = model(LoginModel::class)->groupStart()->where('user_id', $userId);
             if ($email !== '') {
@@ -85,5 +87,21 @@ class UserAnonymizer implements UserAnonymizerInterface
         }
 
         service('auditLogger')->record(AuditLogger::EVENT_USER_ANONYMIZED, $userId, ['initiator' => $initiator], $actorId);
+    }
+
+    /**
+     * Deletes the user's OpenID Connect provider grants (consents,
+     * authorization codes, refresh tokens) once its tables were migrated,
+     * so relying parties lose access with the account.
+     */
+    protected function eraseOidcGrants(BaseConnection $db, int $userId): void
+    {
+        $table = (string) (setting('Auth.tables')['oidc_consents'] ?? 'auth_oidc_consents');
+        if (! $db->tableExists($db->prefixTable($table), false)) {
+            return;
+        }
+
+        service('oidcConsentRepository')->deleteForUser($userId);
+        service('oidcTokenRepository')->deleteForUser($userId);
     }
 }

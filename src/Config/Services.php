@@ -27,6 +27,11 @@ use Daycry\Auth\Interfaces\JwksProviderInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
+use Daycry\Auth\Interfaces\OidcClaimsResolverInterface;
+use Daycry\Auth\Interfaces\OidcClientRepositoryInterface;
+use Daycry\Auth\Interfaces\OidcConsentRepositoryInterface;
+use Daycry\Auth\Interfaces\OidcProviderInterface;
+use Daycry\Auth\Interfaces\OidcTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
@@ -37,6 +42,8 @@ use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
+use Daycry\Auth\Libraries\Oidc\OidcClaimsResolver;
+use Daycry\Auth\Libraries\Oidc\OidcProvider;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
@@ -44,6 +51,13 @@ use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
 use Daycry\Auth\Models\AccessTokenRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
+use Daycry\Auth\Models\OidcAuthorizationCodeModel;
+use Daycry\Auth\Models\OidcClientModel;
+use Daycry\Auth\Models\OidcClientRepository;
+use Daycry\Auth\Models\OidcConsentModel;
+use Daycry\Auth\Models\OidcConsentRepository;
+use Daycry\Auth\Models\OidcRefreshTokenModel;
+use Daycry\Auth\Models\OidcTokenRepository;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
@@ -358,6 +372,67 @@ class Services extends BaseService
             self::webAuthnAttestationValidator(),
             self::webAuthnAssertionValidator(),
         );
+    }
+
+    /**
+     * OpenID Connect provider protocol logic (AuthIdentityProvider).
+     */
+    public static function oidcProvider(bool $getShared = true): OidcProviderInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcProvider');
+        }
+
+        return new OidcProvider();
+    }
+
+    /**
+     * Claims released per scope by the OpenID Connect provider. Replace it
+     * to release custom claims.
+     */
+    public static function oidcClaimsResolver(bool $getShared = true): OidcClaimsResolverInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcClaimsResolver');
+        }
+
+        return new OidcClaimsResolver();
+    }
+
+    /**
+     * OpenID Connect client storage. Override to swap storage.
+     */
+    public static function oidcClientRepository(bool $getShared = true): OidcClientRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcClientRepository');
+        }
+
+        return new OidcClientRepository(model(OidcClientModel::class));
+    }
+
+    /**
+     * OpenID Connect authorization code and refresh-token storage.
+     */
+    public static function oidcTokenRepository(bool $getShared = true): OidcTokenRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcTokenRepository');
+        }
+
+        return new OidcTokenRepository(model(OidcAuthorizationCodeModel::class), model(OidcRefreshTokenModel::class));
+    }
+
+    /**
+     * OpenID Connect consent storage.
+     */
+    public static function oidcConsentRepository(bool $getShared = true): OidcConsentRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcConsentRepository');
+        }
+
+        return new OidcConsentRepository(model(OidcConsentModel::class));
     }
 
     /**
