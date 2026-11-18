@@ -580,4 +580,59 @@ class AuthSecurity extends BaseConfig
     public bool $webauthnConditionalUi = true;
 
     public bool $webauthnAutoUpgrade = false;
+
+    /**
+     * --------------------------------------------------------------------
+     * Tamper-evident audit log (docs/27-audit-integrity.md)
+     * --------------------------------------------------------------------
+     * When true, every audit row stores `entry_hash = HMAC-SHA256(key,
+     * prev_hash || canonical JSON of its immutable columns)`, with the key
+     * derived (HKDF-SHA256) from the application encryption key. Appends are
+     * serialized through the `auth_audit_chain` head row and
+     * `php spark auth:audit verify` reports the first broken link.
+     * Rotating `Encryption::$key` keeps old rows verifiable only while the old
+     * key is listed in `Encryption::$previousKeys`.
+     */
+    public bool $auditHashChain = false;
+
+    /**
+     * --------------------------------------------------------------------
+     * Token introspection, RFC 7662 (docs/29-token-introspection.md)
+     * --------------------------------------------------------------------
+     * enabled: registers `POST auth/introspect` (route group `introspection`).
+     * clients: client id => lowercase hex SHA-256 of the client secret, used
+     *          with HTTP Basic. An access token holding the scope below may
+     *          introspect too.
+     * scope:   access-token scope that authorizes a caller.
+     *
+     * @var array{enabled: bool, clients: array<string, string>, scope: string}
+     */
+    public array $introspection = [
+        'enabled' => false,
+        'clients' => [],
+        'scope'   => 'tokens.introspect',
+    ];
+
+    /**
+     * --------------------------------------------------------------------
+     * DPoP sender-constrained JWTs, RFC 9449 (docs/30-dpop.md)
+     * --------------------------------------------------------------------
+     * enabled:       accept DPoP proofs at `auth/jwt/login|refresh` and bind
+     *                the issued tokens to the proof key (`cnf.jkt`).
+     * required:      refuse token issuance without a proof and refuse unbound
+     *                JWT access tokens.
+     * algorithms:    proof signature algorithms accepted (asymmetric only).
+     * proofLifetime: seconds a proof `iat` may deviate from the server clock;
+     *                also the `jti` replay-cache window.
+     * nonce:         require a server-issued `DPoP-Nonce` in every proof.
+     *
+     * @var array{enabled: bool, required: bool, algorithms: list<string>, proofLifetime: int, nonce: bool}
+     */
+    public array $dpop = [
+        'enabled'       => false,
+        'required'      => false,
+        'algorithms'    => ['ES256', 'RS256'],
+        'proofLifetime' => 300,
+        'nonce'         => false,
+    ];
 }

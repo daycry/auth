@@ -72,7 +72,7 @@ class PurgeCommand extends BaseCommand
                 $this->purgeHistory(model(LoginModel::class), 'date', $loginDays, $batchSize);
             }
             if ($auditDays > 0) {
-                $this->purgeHistory(model(AuditLogModel::class), 'created_at', $auditDays, $batchSize);
+                $this->purgeAudit($auditDays, $batchSize);
             }
 
             $this->write(
@@ -86,6 +86,30 @@ class PurgeCommand extends BaseCommand
 
             return 1;
         }
+    }
+
+    /**
+     * Audit retention. A hash-chained log loses only a contiguous prefix and
+     * keeps its newest row; the new anchor is printed so it can be recorded
+     * outside the database and passed to `auth:audit verify --anchor`.
+     */
+    protected function purgeAudit(int $days, int $batchSize): void
+    {
+        $chain = service('auditHashChain');
+
+        if (! $chain->isEnabled()) {
+            $this->purgeHistory(model(AuditLogModel::class), 'created_at', $days, $batchSize);
+
+            return;
+        }
+
+        $result = $chain->purgeBefore(Time::now()->subDays($days)->format('Y-m-d H:i:s'), $batchSize);
+        $this->write(sprintf(
+            'Audit chain retention removed %d rows. New anchor (prev_hash of row #%s): %s',
+            $result['deleted'],
+            $result['anchorId'] ?? '-',
+            $result['anchor'] ?? 'genesis (none)',
+        ));
     }
 
     /**

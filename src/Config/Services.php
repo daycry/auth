@@ -47,6 +47,7 @@ use Daycry\Auth\Models\OAuthTokenRepository;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
+use Daycry\Auth\Services\AuditHashChain;
 use Daycry\Auth\Services\AuditLogger;
 use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\PasswordChangeRecorder;
@@ -358,6 +359,22 @@ class Services extends BaseService
             self::webAuthnAttestationValidator(),
             self::webAuthnAssertionValidator(),
         );
+    }
+
+    // ---------------------------------------------------------------------
+    // Integrations (audit integrity, introspection, DPoP, OIDC logout, webhooks)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Tamper-evident audit-log hash chain (append, verify, retention).
+     */
+    public static function auditHashChain(bool $getShared = true): AuditHashChain
+    {
+        if ($getShared) {
+            return self::getSharedInstance('auditHashChain');
+        }
+
+        return new AuditHashChain();
     }
 
     /**

@@ -79,7 +79,7 @@ class AuditLogger implements AuditLoggerInterface
 
             [$ip, $ua] = $this->resolveRequestContext();
 
-            $model->insert([
+            $row = [
                 'user_id'    => $userId,
                 'actor_id'   => $actorId ?? $userId,
                 'event_type' => $eventType,
@@ -87,13 +87,55 @@ class AuditLogger implements AuditLoggerInterface
                 'user_agent' => $ua,
                 'metadata'   => $metadata === [] ? null : json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                 'created_at' => Time::now()->toDateTimeString(),
-            ]);
+            ];
+
+            $chain = $this->hashChain();
+            if ($chain->isEnabled()) {
+                $this->appendChained($chain, $model, $row);
+
+                return;
+            }
+
+            $model->insert($row);
         } catch (Throwable $e) {
             log_message('warning', 'AuditLogger::record failed for {event}: {message}', [
                 'event'   => $eventType,
                 'message' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * The tamper-evident chain (`service('auditHashChain')`).
+     */
+    protected function hashChain(): AuditHashChain
+    {
+        return service('auditHashChain');
+    }
+
+    /**
+     * Appends a chained row. When the chain cannot be computed (no encryption
+     * key) the row is still stored, unchained, so the event is not lost and
+     * `auth:audit verify` reports the gap.
+     *
+     * @param array<string, mixed> $row
+     */
+    protected function appendChained(AuditHashChain $chain, AuditLogModel $model, array $row): void
+    {
+        try {
+            $keyAvailable = $chain->keys() !== [];
+        } catch (Throwable $e) {
+            log_message('error', 'Audit hash chain unavailable, row stored unchained: {message}', ['message' => $e->getMessage()]);
+            $keyAvailable = false;
+        }
+
+        if ($keyAvailable) {
+            $chain->append($model, $row);
+
+            return;
+        }
+
+        $model->insert($row);
     }
 
     /**

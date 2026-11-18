@@ -78,6 +78,10 @@ class Auth extends BaseConfig
         'totp_backup_codes'    => 'auth_totp_backup_codes',
         'password_history'     => 'auth_password_history',
         'webauthn_credentials' => 'auth_webauthn_credentials',
+        // Integrations: audit hash-chain head, OIDC RP sessions, webhook deliveries.
+        'audit_chain'        => 'auth_audit_chain',
+        'oidc_sessions'      => 'auth_oidc_sessions',
+        'webhook_deliveries' => 'auth_webhook_deliveries',
     ];
 
     /** AUTHENTICATION CONFIGURATION */

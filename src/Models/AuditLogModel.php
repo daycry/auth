@@ -37,6 +37,8 @@ class AuditLogModel extends BaseModel
         'user_agent',
         'metadata',
         'created_at',
+        'prev_hash',
+        'entry_hash',
     ];
     protected $useTimestamps = false; // We set created_at explicitly.
 
