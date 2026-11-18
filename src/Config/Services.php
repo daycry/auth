@@ -30,6 +30,8 @@ use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
+use Daycry\Auth\Interfaces\SmsSenderInterface;
+use Daycry\Auth\Interfaces\SmsTwoFactorInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
@@ -38,6 +40,7 @@ use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
+use Daycry\Auth\Libraries\NullSmsSender;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
@@ -52,6 +55,7 @@ use Daycry\Auth\Models\WebAuthnCredentialRepository;
 use Daycry\Auth\Services\AuditLogger;
 use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\PasswordChangeRecorder;
+use Daycry\Auth\Services\SmsTwoFactor;
 use Daycry\Auth\Services\UserAnonymizer;
 use Daycry\Auth\Services\UserDataExporter;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -115,6 +119,30 @@ class Services extends BaseService
         $identityModel = model(UserIdentityModel::class);
 
         return new HmacTokenRepository($identityModel);
+    }
+
+    /**
+     * SMS transport. The default refuses to send: bind your provider.
+     */
+    public static function smsSender(bool $getShared = true): SmsSenderInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('smsSender');
+        }
+
+        return new NullSmsSender();
+    }
+
+    /**
+     * SMS two-factor authentication: phone enrolment and one-time codes.
+     */
+    public static function smsTwoFactor(bool $getShared = true): SmsTwoFactorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('smsTwoFactor');
+        }
+
+        return new SmsTwoFactor();
     }
 
     /**

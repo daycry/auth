@@ -38,6 +38,7 @@
                 'security-change-email'    => lang('Auth.changeEmailTitle'),
                 'security-delete-account'  => lang('Auth.deleteAccountTitle'),
                 'security-recovery-codes'  => lang('Auth.totpBackupCodesTitle'),
+                'security-sms'             => lang('AuthFactors.smsPhoneTitle'),
             ], static fn (string $label, string $route): bool => route_to($route) !== false, ARRAY_FILTER_USE_BOTH);
 ?>
             <?php if ($accountLinks !== []) : ?>

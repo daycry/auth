@@ -22,6 +22,7 @@ use Daycry\Auth\Traits\Bannable;
 use Daycry\Auth\Traits\HasAccessTokens;
 use Daycry\Auth\Traits\HasDeviceSessions;
 use Daycry\Auth\Traits\HasHmacTokens;
+use Daycry\Auth\Traits\HasSmsTwoFactor;
 use Daycry\Auth\Traits\HasTotp;
 use Daycry\Auth\Traits\HasWebAuthn;
 use Daycry\Auth\Traits\Resettable;
@@ -37,6 +38,7 @@ class User extends Entity
     use HasTotp;
     use HasWebAuthn;
     use HasHmacTokens;
+    use HasSmsTwoFactor;
 
     /**
      * @var list<UserIdentity>|null

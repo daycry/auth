@@ -129,7 +129,7 @@ abstract class AbstractAction implements ActionInterface
         if ($lockoutResult !== null) {
             session()->setFlashdata('error', $lockoutResult->reason());
 
-            return $this->view(setting('Auth.views')[$viewKey]);
+            return $this->view($this->resolveView($viewKey));
         }
 
         if (! $check($user)) {
@@ -141,7 +141,7 @@ abstract class AbstractAction implements ActionInterface
 
             session()->setFlashdata('error', lang($errorKey));
 
-            return $this->view(setting('Auth.views')[$viewKey]);
+            return $this->view($this->resolveView($viewKey));
         }
 
         $lockoutManager->resetOnSuccess($user);
@@ -200,7 +200,7 @@ abstract class AbstractAction implements ActionInterface
         $request = service('request');
 
         $html = $this->view(
-            setting('Auth.views')[$viewKey],
+            $this->resolveView($viewKey),
             $data + [
                 'user'      => $user,
                 'ipAddress' => $request->getIPAddress(),
@@ -385,6 +385,26 @@ abstract class AbstractAction implements ActionInterface
     {
         /** @var DeviceSessionModel */
         return model(DeviceSessionModel::class);
+    }
+
+    /**
+     * The view configured under `Auth::$views[$viewKey]`, or
+     * {@see self::defaultView()} when the application's views array has no
+     * such key (e.g. a key added by a newer release).
+     */
+    protected function resolveView(string $viewKey): string
+    {
+        $views = (array) setting('Auth.views');
+
+        return (string) ($views[$viewKey] ?? $this->defaultView($viewKey));
+    }
+
+    /**
+     * Fallback view for $viewKey; actions with bundled views override it.
+     */
+    protected function defaultView(string $viewKey): string
+    {
+        return $viewKey;
     }
 
     /**

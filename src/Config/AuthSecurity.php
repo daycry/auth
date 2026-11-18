@@ -631,4 +631,41 @@ class AuthSecurity extends BaseConfig
      * bigger requests are refused.
      */
     public int $hmacMaxBodySize = 1_048_576;
+
+    /**
+     * ////////////////////////////////////////////////////////////////////
+     * SMS TWO-FACTOR AUTHENTICATION
+     * ////////////////////////////////////////////////////////////////////
+     * NIST SP 800-63B treats SMS as a "restricted" authenticator (SIM swap,
+     * number porting, interception): offer it as a fallback to TOTP or
+     * passkeys. Requires an SMS transport bound to service('smsSender').
+     * See docs/22-sms-2fa.md.
+     */
+
+    /**
+     * Master switch. When false the phone routes are not registered, the
+     * Sms2FA action never challenges and phones do not count as a factor.
+     */
+    public bool $smsTwoFactorEnabled = false;
+
+    /**
+     * Lifetime of a texted code, in seconds.
+     */
+    public int $smsCodeLifetime = 300;
+
+    /**
+     * Wrong guesses after which a code is voided.
+     */
+    public int $smsCodeMaxAttempts = 5;
+
+    /**
+     * Minimum seconds between two codes for the same challenge.
+     */
+    public int $smsResendThrottle = 60;
+
+    /**
+     * Maximum codes texted per challenge (login or enrolment) per hour —
+     * limits SMS-pumping cost.
+     */
+    public int $smsMaxSendsPerHour = 5;
 }

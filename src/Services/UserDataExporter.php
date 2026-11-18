@@ -25,6 +25,7 @@ use Daycry\Auth\Models\LoginModel;
 use Daycry\Auth\Models\PasswordHistoryModel;
 use Daycry\Auth\Models\TotpBackupCodeModel;
 use Daycry\Auth\Models\UserIdentityModel;
+use Throwable;
 
 /**
  * Redacted portable account data shared by CLI and authenticated self-service.
@@ -107,6 +108,10 @@ class UserDataExporter implements UserDataExporterInterface
             } elseif ($type === AccessToken::ID_TYPE_ACCESS_TOKEN || $type === IdentityType::JWT_REFRESH->value) {
                 $entry['secret']  = '<redacted: hashed token>';
                 $entry['secret2'] = null;
+            } elseif ($type === IdentityType::PHONE->value) {
+                // SMS 2FA phone: masked, never the full number or code state.
+                $entry['secret']  = $this->maskedPhone($row);
+                $entry['secret2'] = null;
             } else {
                 $entry['secret']  = '<redacted: authentication secret>';
                 $entry['secret2'] = null;
@@ -116,6 +121,21 @@ class UserDataExporter implements UserDataExporterInterface
         }
 
         return $result;
+    }
+
+    /**
+     * The masked number of an SMS 2FA phone identity row.
+     */
+    protected function maskedPhone(object $row): string
+    {
+        try {
+            $raw   = base64_decode((string) ($row->secret ?? ''), true);
+            $phone = $raw === false ? '' : (string) service('encrypter')->decrypt($raw);
+        } catch (Throwable) {
+            $phone = '';
+        }
+
+        return $phone === '' ? '<redacted: phone>' : service('smsTwoFactor')->mask($phone);
     }
 
     /**

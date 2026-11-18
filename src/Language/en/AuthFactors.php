@@ -20,4 +20,31 @@ return [
 
     // HMAC-SHA256 request signing
     'hmacInvalidSignature' => 'Invalid or expired request signature.',
+
+    // SMS two-factor authentication
+    'smsTitle'            => 'SMS verification',
+    'smsNeedCode'         => 'Enter the code we text to your phone to finish signing in.',
+    'smsSendPrompt'       => 'We will text a 6-digit code to {0}.',
+    'smsSendCode'         => 'Send code',
+    'smsEnterCode'        => 'Enter the 6-digit code sent to {0}.',
+    'smsResend'           => 'Send a new code',
+    'smsCodeMessage'      => '{0} is your verification code. It expires in {1} minutes. Never share it.',
+    'smsCodeSent'         => 'We sent a verification code by SMS.',
+    'smsInvalidCode'      => 'The code is invalid or has expired.',
+    'smsInvalidPhone'     => 'Enter the phone number in international format, e.g. +15551234567.',
+    'smsSendFailed'       => 'The SMS could not be sent. Try again later.',
+    'smsResendTooSoon'    => 'Please wait {0} seconds before requesting another code.',
+    'smsTooManyCodes'     => 'Too many codes were requested. Try again in an hour.',
+    'smsNoPendingPhone'   => 'There is no phone number awaiting verification.',
+    'smsNotEnrolled'      => 'No verified phone number is available for this account.',
+    'smsPhoneTitle'       => 'SMS two-factor authentication',
+    'smsRestrictedNotice' => 'Text-message codes are weaker than an authenticator app or a passkey (they can be intercepted or redirected by SIM swapping). Use SMS as a fallback.',
+    'smsPhoneCurrent'     => 'Verified phone: {0}',
+    'smsPhoneNone'        => 'No phone number is set up.',
+    'smsPhoneLabel'       => 'Mobile phone number (international format)',
+    'smsPhoneAdd'         => 'Add phone',
+    'smsPhoneReplace'     => 'Replace phone',
+    'smsPhoneRemove'      => 'Remove phone',
+    'smsPhoneVerified'    => 'Your phone number is verified and now protects your sign-ins.',
+    'smsPhoneRemoved'     => 'Your phone number has been removed.',
 ];
