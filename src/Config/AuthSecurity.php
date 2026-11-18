@@ -361,6 +361,20 @@ class AuthSecurity extends BaseConfig
 
     /**
      * --------------------------------------------------------------------
+     * Trusted Device Actions
+     * --------------------------------------------------------------------
+     * The 2FA login actions (by their identity type) that offer the "trust
+     * this device" checkbox and skip their challenge on a trusted device:
+     * 'totp' (Totp2FA), 'email_2fa' (Email2FA), 'webauthn' (Webauthn2FA),
+     * 'sms_2fa' (Sms2FA). Requires device-session tracking. Defaults to TOTP
+     * only, the behaviour of earlier releases.
+     *
+     * @var list<string>
+     */
+    public array $trustedDeviceActions = ['totp'];
+
+    /**
+     * --------------------------------------------------------------------
      * Permission & Group Cache
      * --------------------------------------------------------------------
      * When enabled, user groups and permissions are stored in the CI4

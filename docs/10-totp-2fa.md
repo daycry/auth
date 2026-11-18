@@ -391,13 +391,38 @@ Lets the user opt out of repeating 2FA on devices they own. Combines with [Devic
 
 // 30 days is a reasonable default. 0 = feature disabled (always require 2FA).
 public int $trustedDeviceLifetime = 30 * DAY;
+
+// 2FA actions (identity types) that offer and honour the trust. The default
+// keeps the historical TOTP-only behaviour; add the others to opt in.
+public array $trustedDeviceActions = ['totp']; // + 'email_2fa', 'webauthn', 'sms_2fa'
 ```
+
+Trust requires device-session tracking (`Auth::$sessionConfig['trackDeviceSessions'] = true`):
+the trust flag lives on the current `auth_device_sessions` row.
+
+### Every 2FA action
+
+The trust logic lives in `AbstractAction` and is shared by `Totp2FA`,
+`Email2FA`, `Webauthn2FA` and `Sms2FA` ([SMS 2FA](22-sms-2fa.md)). An action
+listed in `$trustedDeviceActions` renders the checkbox (field `trust_device`)
+in its verification form and skips its challenge on a trusted device. The trust
+belongs to the user and the device session, not to a factor: a device trusted
+after a TOTP challenge also skips the e-mail challenge when both are listed.
+Custom actions can reuse the protected hooks `isTrustedDevice(User)`,
+`trustDeviceIfRequested(IncomingRequest, User)` and `supportsTrustedDevice()`;
+views can call `AbstractAction::trustedDeviceOffered($type)` and
+`AbstractAction::trustedDeviceDays()`.
+
+Skipping a challenge by trust **never** records the mandatory-MFA proof
+(`MfaPolicy::markVerified()`): only a completed challenge does. With
+[mandatory MFA](18-mfa-policy.md) enabled, a trusted login therefore still has to
+confirm a factor before reaching protected routes.
 
 ### User flow
 
 1. User logs in with email + password.
-2. `Totp2FA::createIdentity()` checks for an `auth_trusted_device` cookie. If the cookie maps to an active `device_sessions` row whose `trusted_until` is in the future and whose `user_id` matches, the 2FA challenge is **skipped entirely**.
-3. Otherwise the standard 2FA form is shown — with a **"Trust this device for 30 days"** checkbox if `trustedDeviceLifetime > 0`.
+2. The configured 2FA action's `createIdentity()` checks for an `auth_trusted_device` cookie. If the action is listed in `$trustedDeviceActions` and the cookie maps to an active `device_sessions` row whose `trusted_until` is in the future and whose `user_id` matches, the 2FA challenge is **skipped entirely**.
+3. Otherwise the standard 2FA form is shown — with a **"Trust this device for N days"** checkbox if `trustedDeviceLifetime > 0` and the action is listed.
 4. After successful verification, if the checkbox was ticked:
    - `device_sessions.trusted_until = now + lifetime` for the current session.
    - The `auth_trusted_device` cookie is set with the device UUID encrypted via `service('encrypter')` (HttpOnly, SameSite=Lax, secure when `App.cookieSecure = true`).

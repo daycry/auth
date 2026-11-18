@@ -37,7 +37,7 @@ class Email2FA extends AbstractAction
     {
         $user = $this->requirePendingUser();
 
-        $this->createIdentity($user);
+        $this->issueCode($user);
 
         return $this->view(setting('Auth.views')['action_email_2fa'], ['user' => $user]);
     }
@@ -93,11 +93,15 @@ class Email2FA extends AbstractAction
         $identity = $this->getIdentity($user);
 
         // Token mismatch? Let them try again...
-        if (! $authenticator->checkAction($identity, $postedToken)) {
+        if (! $identity instanceof UserIdentity || ! $authenticator->checkAction($identity, (string) $postedToken)) {
             session()->setFlashdata('error', lang('Auth.invalid2FAToken'));
 
             return $this->view(setting('Auth.views')['action_email_2fa_verify']);
         }
+
+        // Trust-this-device: after checkAction() completed the login, so the
+        // new device session exists.
+        $this->trustDeviceIfRequested($request, $user);
 
         // Get our login redirect url
         return redirect()->to(config('Auth')->loginRedirect());
@@ -106,9 +110,28 @@ class Email2FA extends AbstractAction
     /**
      * Creates an identity for the action of the user.
      *
+     * Returns '' (no challenge) when the login comes from a device the user
+     * trusted and Email2FA is listed in `AuthSecurity::$trustedDeviceActions`.
+     *
      * @return string secret
      */
     public function createIdentity(User $user): string
+    {
+        if ($this->isTrustedDevice($user)) {
+            $this->getIdentityModel()->deleteIdentitiesByType($user, $this->type);
+
+            return '';
+        }
+
+        return $this->issueCode($user);
+    }
+
+    /**
+     * Replaces any previous code with a fresh 6-digit code identity.
+     *
+     * @return string secret
+     */
+    protected function issueCode(User $user): string
     {
         $identityModel = $this->getIdentityModel();
 
