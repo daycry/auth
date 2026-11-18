@@ -22,6 +22,7 @@ use Daycry\Auth\Config\Auth as AuthConfig;
 use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
 use Daycry\Auth\Interfaces\CaptchaVerifierInterface;
+use Daycry\Auth\Interfaces\ConsentRepositoryInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
 use Daycry\Auth\Interfaces\JwksProviderInterface;
@@ -44,8 +45,10 @@ use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
 use Daycry\Auth\Models\AccessTokenRepository;
+use Daycry\Auth\Models\ConsentRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
+use Daycry\Auth\Models\UserConsentModel;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
@@ -373,6 +376,18 @@ class Services extends BaseService
         }
 
         return new HttpCaptchaVerifier();
+    }
+
+    /**
+     * Consent / terms acceptance storage (Auth::$consentDocuments).
+     */
+    public static function consentRepository(bool $getShared = true): ConsentRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('consentRepository');
+        }
+
+        return new ConsentRepository(model(UserConsentModel::class));
     }
 
     /**

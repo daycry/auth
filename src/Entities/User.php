@@ -20,6 +20,7 @@ use Daycry\Auth\Traits\Activatable;
 use Daycry\Auth\Traits\Authorizable;
 use Daycry\Auth\Traits\Bannable;
 use Daycry\Auth\Traits\HasAccessTokens;
+use Daycry\Auth\Traits\HasConsents;
 use Daycry\Auth\Traits\HasDeviceSessions;
 use Daycry\Auth\Traits\HasTotp;
 use Daycry\Auth\Traits\HasWebAuthn;
@@ -35,6 +36,7 @@ class User extends Entity
     use HasDeviceSessions;
     use HasTotp;
     use HasWebAuthn;
+    use HasConsents;
 
     /**
      * @var list<UserIdentity>|null

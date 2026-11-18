@@ -78,6 +78,7 @@ class Auth extends BaseConfig
         'totp_backup_codes'    => 'auth_totp_backup_codes',
         'password_history'     => 'auth_password_history',
         'webauthn_credentials' => 'auth_webauthn_credentials',
+        'user_consents'        => 'auth_user_consents',
     ];
 
     /** AUTHENTICATION CONFIGURATION */
@@ -253,6 +254,23 @@ class Auth extends BaseConfig
 
     /**
      * --------------------------------------------------------------------
+     * Consent / Terms Documents
+     * --------------------------------------------------------------------
+     * Documents users accept (terms of service, privacy policy, marketing
+     * opt-in...). Empty = feature off: no consent route, registration
+     * unchanged. See docs/25-consent.md.
+     *
+     *   'terms'     => ['version' => '2026-01-01', 'required' => true, 'url' => '/terms', 'label' => 'Terms of Service'],
+     *   'marketing' => ['version' => '1', 'required' => false],
+     *
+     * Bumping a version makes the `consent` filter ask for re-acceptance.
+     *
+     * @var array<string, array{version: string, required?: bool, url?: string, label?: string}>
+     */
+    public array $consentDocuments = [];
+
+    /**
+     * --------------------------------------------------------------------
      * Default Group
      * --------------------------------------------------------------------
      * The group that a newly registered user is added to.
@@ -393,6 +411,9 @@ class Auth extends BaseConfig
         'webauthn_2fa_verify' => '\Daycry\Auth\Views\webauthn_2fa_verify',
         // CAPTCHA widget partial (captcha_widget() helper)
         'captcha' => '\Daycry\Auth\Views\_captcha',
+        // Consent / terms tracking
+        'consent'        => '\Daycry\Auth\Views\consent',
+        'consent-fields' => '\Daycry\Auth\Views\_consent_fields',
     ];
 
     /**
@@ -629,6 +650,10 @@ class Auth extends BaseConfig
             ['get', 'auth/confirm-password', 'UserSecurityController::confirmPasswordView', 'password-confirm-show', 'auth:session'],
             ['post', 'auth/confirm-password', 'UserSecurityController::confirmPasswordAction', 'password-confirm', 'auth:session'],
             ['post', 'auth/confirm-password/options', 'UserSecurityController::passwordConfirmOptions', 'password-confirm-options', 'auth:session'],
+        ],
+        'consent' => [
+            ['get', 'account/consent', 'ConsentController::show', 'consent', 'auth:session'],
+            ['post', 'account/consent', 'ConsentController::update', 'consent-action', 'auth:session'],
         ],
         'webauthn' => [
             ['get', 'webauthn/credentials/sync', 'WebAuthnController::credentialSignals', 'webauthn-credential-sync', 'auth:session'],

@@ -17,10 +17,14 @@ use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\Database;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\ValidationException;
+use Daycry\Auth\Libraries\Consent\ConsentDocuments;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Validation\ValidationRules;
+use stdClass;
+use Throwable;
 
 /**
  * Class RegisterController
@@ -88,8 +92,15 @@ class RegisterController extends BaseAuthController
         // Fire pre-register event before validation
         Events::trigger('pre-register', $postData);
 
-        if (! $this->validateRequest($postData, $rules)) {
+        $valid         = $this->validateRequest($postData, $rules);
+        $consentErrors = $this->consentErrors();
+
+        if (! $valid && $consentErrors === []) {
             return $this->handleValidationError(config('Auth')->registerRoute());
+        }
+
+        if (! $valid || $consentErrors !== []) {
+            return $this->registrationErrors(($valid ? [] : $this->validator->getErrors()) + $consentErrors);
         }
 
         // Save the user
@@ -101,8 +112,10 @@ class RegisterController extends BaseAuthController
         // Workaround for email only registration/login
         $user->username ??= null;
 
+        $consents = $this->acceptedConsents();
+
         try {
-            $users->save($user);
+            $this->saveNewUser($users, $user, $consents);
         } catch (ValidationException) {
             if ($this->expectsJsonResponse()) {
                 return $this->authJsonResponse(['status' => 'error', 'errors' => $users->errors()], 422);
@@ -116,6 +129,11 @@ class RegisterController extends BaseAuthController
 
         // Add to default group
         $users->addToDefaultGroup($user);
+
+        // Consent rows were committed with the user: announce them now.
+        foreach ($consents as $document => $version) {
+            $user->consentAccepted($document, $version);
+        }
 
         Events::trigger('register', $user);
 
@@ -142,6 +160,99 @@ class RegisterController extends BaseAuthController
         }
 
         return $this->handleSuccess(config('Auth')->registerRedirect(), lang('Auth.registerSuccess'));
+    }
+
+    /**
+     * Saves the new user. With consents to record, the user row, its login
+     * identity and the consent rows are written in one transaction.
+     *
+     * @param array<string, string> $consents document => version
+     *
+     * @throws ValidationException
+     */
+    protected function saveNewUser(UserModel $users, User $user, array $consents): void
+    {
+        if ($consents === []) {
+            $users->save($user);
+
+            return;
+        }
+
+        $db = Database::connect(setting('Auth.DBGroup'));
+        $db->transException(true)->transStart();
+
+        try {
+            $users->save($user);
+
+            $userId    = $users->getInsertID();
+            $userAgent = (string) $this->request->getUserAgent();
+
+            foreach ($consents as $document => $version) {
+                service('consentRepository')->record($userId, $document, $version, $this->request->getIPAddress(), $userAgent === '' ? null : $userAgent);
+            }
+
+            $db->transComplete();
+        } catch (Throwable $e) {
+            $db->transRollback();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * The `consent[<document>]` part of the submission (form or JSON).
+     */
+    protected function consentSubmission(): mixed
+    {
+        $consent = $this->authRequestData()['consent'] ?? null;
+
+        return $consent instanceof stdClass ? (array) $consent : $consent;
+    }
+
+    /**
+     * One validation error per required consent document left unticked.
+     *
+     * @return array<string, string>
+     */
+    protected function consentErrors(): array
+    {
+        $errors = [];
+
+        foreach (ConsentDocuments::missingRequired($this->consentSubmission()) as $document) {
+            $errors['consent.' . $document] = lang('AuthCompliance.consentRequired', [ConsentDocuments::get($document)['label'] ?? $document]);
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Ticked documents with the version to record.
+     *
+     * @return array<string, string> document => version
+     */
+    protected function acceptedConsents(): array
+    {
+        $accepted = [];
+
+        foreach (ConsentDocuments::ticked($this->consentSubmission()) as $document) {
+            $accepted[$document] = ConsentDocuments::get($document)['version'] ?? '';
+        }
+
+        return array_filter($accepted, static fn (string $version): bool => $version !== '');
+    }
+
+    /**
+     * Validation-style failure carrying field and consent errors.
+     *
+     * @param array<string, string> $errors
+     */
+    protected function registrationErrors(array $errors): ResponseInterface
+    {
+        if ($this->expectsJsonResponse()) {
+            return $this->authJsonResponse(['status' => 'error', 'errors' => $errors], 422);
+        }
+
+        return redirect()->to(config('Auth')->registerRoute())->withInput()->with('errors', $errors);
     }
 
     /**

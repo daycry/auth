@@ -24,6 +24,7 @@ use Daycry\Auth\Interfaces\ActionInterface;
 use Daycry\Auth\Interfaces\AuthenticatorInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Libraries\Captcha\CaptchaSettings;
+use Daycry\Auth\Libraries\Consent\ConsentDocuments;
 
 /**
  * Facade for Authentication
@@ -159,6 +160,10 @@ class Auth
         $disabledGroups = [];
         if (! (bool) (setting('AuthSecurity.webauthnEnabled') ?? false)) {
             $disabledGroups[] = 'webauthn';
+        }
+        // Same for consent (no documents configured) and impersonation (off).
+        if (! ConsentDocuments::enabled()) {
+            $disabledGroups[] = 'consent';
         }
 
         $routeFilters = config('Auth')->routeFilters;

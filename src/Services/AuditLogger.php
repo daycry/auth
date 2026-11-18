@@ -62,6 +62,12 @@ class AuditLogger implements AuditLoggerInterface
     public const EVENT_SUSPICIOUS_LOGIN       = 'login.suspicious';
     public const EVENT_USER_ANONYMIZED        = 'user.anonymized';
 
+    // Consent tracking and administrator impersonation.
+    public const EVENT_CONSENT_ACCEPTED      = 'consent.accepted';
+    public const EVENT_CONSENT_WITHDRAWN     = 'consent.withdrawn';
+    public const EVENT_IMPERSONATION_STARTED = 'impersonation.started';
+    public const EVENT_IMPERSONATION_STOPPED = 'impersonation.stopped';
+
     /**
      * Records a single audit event.
      *

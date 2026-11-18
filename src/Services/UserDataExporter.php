@@ -71,6 +71,7 @@ class UserDataExporter implements UserDataExporterInterface
             'audit_log'        => $this->collectAuditLog($user),
             'password_history' => $this->collectPasswordHistoryMeta($user),
             'backup_codes'     => $this->collectBackupCodesMeta($user),
+            'consents'         => $this->collectConsents($user),
         ];
     }
 
@@ -190,6 +191,32 @@ class UserDataExporter implements UserDataExporterInterface
                 'ip_address' => (string) ($row->ip_address ?? ''),
                 'user_agent' => (string) ($row->user_agent ?? ''),
                 'metadata'   => ['redacted' => true],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Consent history (Auth::$consentDocuments): every acceptance, including
+     * withdrawn ones, with the network data recorded at the time.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function collectConsents(User $user): array
+    {
+        $rows = service('consentRepository')->history($user->id, $this->recordLimit() + 1);
+        $this->assertWithinLimit(count($rows));
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = [
+                'document'     => (string) $row->document,
+                'version'      => (string) $row->version,
+                'accepted_at'  => $row->accepted_at === null ? null : (string) $row->accepted_at,
+                'withdrawn_at' => $row->withdrawn_at === null ? null : (string) $row->withdrawn_at,
+                'ip_address'   => $row->ip_address,
+                'user_agent'   => $row->user_agent,
             ];
         }
 

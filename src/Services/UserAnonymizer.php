@@ -62,6 +62,8 @@ class UserAnonymizer implements UserAnonymizerInterface
             model(WebAuthnCredentialModel::class)->where('user_id', $userId)->delete();
             model(TotpBackupCodeModel::class)->where('user_id', $userId)->delete();
             model(PasswordHistoryModel::class)->where('user_id', $userId)->delete();
+            // Consent rows are the controller's legal proof: keep them, drop network data.
+            service('consentRepository')->anonymize($userId);
 
             $logins = model(LoginModel::class)->groupStart()->where('user_id', $userId);
             if ($email !== '') {
