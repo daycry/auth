@@ -641,6 +641,14 @@ class Auth extends BaseConfig
             ['post', 'webauthn/2fa/options', 'WebAuthnController::twoFactorOptions', 'webauthn-2fa-options'],
             ['post', 'webauthn/credentials/(:segment)/delete', 'WebAuthnController::deleteCredential/$1', 'webauthn-credential-delete'],
         ],
+        // Machine-to-machine endpoints: registered only when their feature is
+        // enabled; exempt them from the CSRF filter (docs/29, docs/31).
+        'introspection' => [
+            ['post', 'auth/introspect', 'IntrospectionController::introspect', 'token-introspection'],
+        ],
+        'oauth-backchannel' => [
+            ['post', 'oauth/backchannel-logout/(:segment)', 'OidcLogoutController::backchannel/$1', 'oauth-backchannel-logout'],
+        ],
     ];
 
     /** DISCOVERY */

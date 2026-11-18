@@ -159,6 +159,17 @@ class Auth
         if (! (bool) (setting('AuthSecurity.webauthnEnabled') ?? false)) {
             $disabledGroups[] = 'webauthn';
         }
+        // Integrations: token introspection and OIDC back-channel logout.
+        if (! (bool) ((setting('AuthSecurity.introspection') ?? [])['enabled'] ?? false)) {
+            $disabledGroups[] = 'introspection';
+        }
+        $backchannel = array_filter(
+            (array) config('AuthOAuth')->providers,
+            static fn ($provider): bool => is_array($provider) && ! empty($provider['backchannelLogout']),
+        );
+        if ($backchannel === []) {
+            $disabledGroups[] = 'oauth-backchannel';
+        }
 
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {

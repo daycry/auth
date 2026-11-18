@@ -13,12 +13,13 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Authentication\JWT\Adapters;
 
+use DateTimeInterface;
 use Daycry\Auth\Exceptions\InvalidJWTException;
-use Daycry\Auth\Interfaces\JWTAdapterInterface;
+use Daycry\Auth\Interfaces\JWTClaimsAdapterInterface;
 use Daycry\JWT\JWT;
 use Throwable;
 
-class DaycryJWTAdapter implements JWTAdapterInterface
+class DaycryJWTAdapter implements JWTClaimsAdapterInterface
 {
     /**
      * {@inheritDoc}
@@ -40,5 +41,25 @@ class DaycryJWTAdapter implements JWTAdapterInterface
     public function encode(mixed $payload): string
     {
         return JWT::for(config('JWT'))->encode($payload);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function claims(string $encodedToken): array
+    {
+        try {
+            $claims = JWT::for(config('JWT'))->getClaims($encodedToken);
+        } catch (Throwable $e) {
+            throw InvalidJWTException::forInvalidToken($e);
+        }
+
+        foreach ($claims as $name => $value) {
+            if ($value instanceof DateTimeInterface) {
+                $claims[$name] = $value->getTimestamp();
+            }
+        }
+
+        return $claims;
     }
 }

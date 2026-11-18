@@ -30,6 +30,7 @@ use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
+use Daycry\Auth\Interfaces\TokenIntrospectorInterface;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
@@ -51,6 +52,7 @@ use Daycry\Auth\Services\AuditHashChain;
 use Daycry\Auth\Services\AuditLogger;
 use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\PasswordChangeRecorder;
+use Daycry\Auth\Services\TokenIntrospector;
 use Daycry\Auth\Services\UserAnonymizer;
 use Daycry\Auth\Services\UserDataExporter;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -375,6 +377,18 @@ class Services extends BaseService
         }
 
         return new AuditHashChain();
+    }
+
+    /**
+     * RFC 7662 token introspection used by `POST auth/introspect`.
+     */
+    public static function tokenIntrospector(bool $getShared = true): TokenIntrospectorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('tokenIntrospector');
+        }
+
+        return new TokenIntrospector();
     }
 
     /**
