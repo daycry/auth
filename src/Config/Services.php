@@ -23,6 +23,7 @@ use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
+use Daycry\Auth\Interfaces\JwksProviderInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
@@ -34,6 +35,7 @@ use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
+use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
@@ -82,6 +84,18 @@ class Services extends BaseService
         }
 
         return new UserDataExporter();
+    }
+
+    /**
+     * Public signing keys published at a JWKS URI (OIDC providers, IdPs).
+     */
+    public static function jwksProvider(bool $getShared = true): JwksProviderInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('jwksProvider');
+        }
+
+        return new HttpJwksProvider();
     }
 
     /**
