@@ -36,6 +36,9 @@
                     <label for="floatingEmailInput"><?= lang('Auth.email') ?></label>
                 </div>
 
+                <?php helper('captcha') ?>
+                <?= captcha_widget('password-reset') ?>
+
                 <div class="d-grid col-12 col-md-8 mx-auto m-3">
                     <button type="submit" class="btn btn-primary btn-block"><?= lang('Auth.send') ?></button>
                 </div>

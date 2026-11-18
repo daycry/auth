@@ -406,6 +406,12 @@ abstract class AbstractTranslationTestCase extends TestCase
             'Auth.suspiciousLoginFooter',
             'Auth.changeEmailInvalid',
             'Auth.deleteAccountFailed',
+            // AuthCompliance (CAPTCHA, consent, impersonation) — newly added, pending community translation
+            'AuthCompliance.captchaRequired',
+            'AuthCompliance.captchaFailed',
+            'AuthCompliance.captchaUnavailable',
+            'AuthCompliance.captchaNoScript',
+            // end AuthCompliance
         ];
 
         $excludedKeys  = array_unique(array_merge($excludedKeyTranslations, $this->excludedLocaleKeyTranslations));

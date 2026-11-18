@@ -391,6 +391,8 @@ class Auth extends BaseConfig
         // WebAuthn / passkeys
         'webauthn_setup'      => '\Daycry\Auth\Views\webauthn_setup',
         'webauthn_2fa_verify' => '\Daycry\Auth\Views\webauthn_2fa_verify',
+        // CAPTCHA widget partial (captcha_widget() helper)
+        'captcha' => '\Daycry\Auth\Views\_captcha',
     ];
 
     /**

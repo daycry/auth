@@ -21,6 +21,7 @@ use Daycry\Auth\Authorization\GroupPermissionRepository;
 use Daycry\Auth\Config\Auth as AuthConfig;
 use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
+use Daycry\Auth\Interfaces\CaptchaVerifierInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
 use Daycry\Auth\Interfaces\JwksProviderInterface;
@@ -34,6 +35,7 @@ use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
+use Daycry\Auth\Libraries\Captcha\HttpCaptchaVerifier;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
@@ -358,6 +360,19 @@ class Services extends BaseService
             self::webAuthnAttestationValidator(),
             self::webAuthnAssertionValidator(),
         );
+    }
+
+    /**
+     * Server-side CAPTCHA verification used by the `captcha` filter. Override
+     * to support another provider or to add caching/metrics.
+     */
+    public static function captchaVerifier(bool $getShared = true): CaptchaVerifierInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('captchaVerifier');
+        }
+
+        return new HttpCaptchaVerifier();
     }
 
     /**
