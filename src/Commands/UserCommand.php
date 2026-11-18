@@ -21,6 +21,7 @@ use Daycry\Auth\Entities\User as UserEntity;
 use Daycry\Auth\Exceptions\BadInputException;
 use Daycry\Auth\Exceptions\CancelException;
 use Daycry\Auth\Exceptions\UserNotFoundException;
+use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Validation\ValidationRules;
 
@@ -536,6 +537,12 @@ class UserCommand extends BaseCommand
             }
 
             $this->assertSingleFactorPasswordLength($password, $user);
+
+            /** @var LdapAuthenticatorInterface $ldap */
+            $ldap = service('ldapAuthenticator');
+            if ($ldap->isEnabled() && $ldap->isLdapManaged($user)) {
+                throw new BadInputException(lang('AuthFactors.ldapPasswordManaged'));
+            }
 
             $userModel = model(UserModel::class);
 

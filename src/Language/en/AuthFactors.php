@@ -47,4 +47,7 @@ return [
     'smsPhoneRemove'      => 'Remove phone',
     'smsPhoneVerified'    => 'Your phone number is verified and now protects your sign-ins.',
     'smsPhoneRemoved'     => 'Your phone number has been removed.',
+
+    // LDAP / Active Directory
+    'ldapPasswordManaged' => 'This account signs in with your organization directory. Change or reset its password there.',
 ];

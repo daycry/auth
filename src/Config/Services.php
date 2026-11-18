@@ -25,6 +25,8 @@ use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
 use Daycry\Auth\Interfaces\HmacTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\JwksProviderInterface;
+use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
+use Daycry\Auth\Interfaces\LdapConnectionInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
@@ -39,6 +41,7 @@ use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
+use Daycry\Auth\Libraries\Ldap\ExtLdapConnection;
 use Daycry\Auth\Libraries\Logger;
 use Daycry\Auth\Libraries\NullSmsSender;
 use Daycry\Auth\Libraries\SecurityNotifier;
@@ -53,6 +56,7 @@ use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
 use Daycry\Auth\Services\AuditLogger;
+use Daycry\Auth\Services\LdapAuthenticator;
 use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\PasswordChangeRecorder;
 use Daycry\Auth\Services\SmsTwoFactor;
@@ -143,6 +147,33 @@ class Services extends BaseService
         }
 
         return new SmsTwoFactor();
+    }
+
+    /**
+     * Low-level LDAP connection (ext-ldap). Replace to use another client.
+     */
+    public static function ldapConnection(bool $getShared = true): LdapConnectionInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ldapConnection');
+        }
+
+        /** @var AuthLdap $config */
+        $config = config('AuthLdap');
+
+        return new ExtLdapConnection($config);
+    }
+
+    /**
+     * LDAP / Active Directory password source of the session authenticator.
+     */
+    public static function ldapAuthenticator(bool $getShared = true): LdapAuthenticatorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ldapAuthenticator');
+        }
+
+        return new LdapAuthenticator();
     }
 
     /**

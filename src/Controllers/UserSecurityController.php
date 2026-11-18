@@ -489,6 +489,10 @@ class UserSecurityController extends BaseAuthController
         /** @var Passwords $passwords */
         $passwords = service('passwords');
 
+        if ($this->passwordManagedByDirectory($user)) {
+            return redirect()->back()->with('error', lang('AuthFactors.ldapPasswordManaged'));
+        }
+
         if (! $hasPassword && (string) $user->email === '') {
             return redirect()->back()->with('error', lang('Auth.changePasswordNeedsEmail'));
         }
