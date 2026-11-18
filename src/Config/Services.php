@@ -37,6 +37,7 @@ use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
+use Daycry\Auth\Interfaces\WebhookDispatcherInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Dpop\DpopProofValidator;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
@@ -46,6 +47,9 @@ use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
+use Daycry\Auth\Libraries\Webhooks\CurlWebhookTransport;
+use Daycry\Auth\Libraries\Webhooks\WebhookDispatcher;
+use Daycry\Auth\Libraries\Webhooks\WebhookUrlGuard;
 use Daycry\Auth\Models\AccessTokenRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
@@ -417,6 +421,18 @@ class Services extends BaseService
         }
 
         return new OidcLogoutManager();
+    }
+
+    /**
+     * Outbound signed webhooks (cURL transport + SSRF guard).
+     */
+    public static function webhookDispatcher(bool $getShared = true): WebhookDispatcherInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('webhookDispatcher');
+        }
+
+        return new WebhookDispatcher(new CurlWebhookTransport(), new WebhookUrlGuard());
     }
 
     /**

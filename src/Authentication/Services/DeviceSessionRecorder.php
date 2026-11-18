@@ -76,7 +76,7 @@ class DeviceSessionRecorder
 
             // Bind by uuid: the PHP session id changes on every periodic
             // regeneration, which would otherwise detach a revoked row.
-            if ($deviceSession !== null && is_string($deviceSession->uuid ?? null) && $deviceSession->uuid !== '') {
+            if (is_string($deviceSession->uuid ?? null) && $deviceSession->uuid !== '') {
                 session()->set(self::SESSION_KEY, $deviceSession->uuid);
             }
         } catch (Throwable $e) {

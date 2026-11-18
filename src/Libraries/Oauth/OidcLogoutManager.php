@@ -322,9 +322,7 @@ class OidcLogoutManager implements OidcLogoutManagerInterface
      */
     protected function providerConfig(string $provider): array
     {
-        $config = config('AuthOAuth')->providers[$provider] ?? [];
-
-        return is_array($config) ? $config : [];
+        return config('AuthOAuth')->providers[$provider] ?? [];
     }
 
     /**

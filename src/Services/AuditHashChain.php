@@ -82,7 +82,7 @@ class AuditHashChain
         $secrets = [(string) $config->key];
 
         foreach ((array) $config->previousKeys as $previous) {
-            if (is_string($previous) && $previous !== '') {
+            if ($previous !== '') {
                 $secrets[] = $previous;
             }
         }
@@ -253,7 +253,7 @@ class AuditHashChain
         $keys   = $this->keys();
         $model  = $this->model();
         $db     = $model->builder()->db();
-        $table  = $model->getTable();
+        $table  = $model->builder()->getTable();
         $report = new AuditChainVerification();
         $lastId = $fromId === null ? 0 : $fromId - 1;
         $prev   = null;
@@ -328,7 +328,7 @@ class AuditHashChain
     {
         $model = $this->model();
         $db    = $model->builder()->db();
-        $table = $model->getTable();
+        $table = $model->builder()->getTable();
 
         $newest = $db->table($table)->selectMax('id', 'max_id')->get()->getRowArray();
         $newest = (int) ($newest['max_id'] ?? 0);

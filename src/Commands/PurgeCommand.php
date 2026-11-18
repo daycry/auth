@@ -97,8 +97,9 @@ class PurgeCommand extends BaseCommand
      */
     protected function purgeOidcSessions(int $days): void
     {
-        $model = model(OidcSessionModel::class);
-        if (! $model->builder()->db()->tableExists($model->getTable())) {
+        $model   = model(OidcSessionModel::class);
+        $builder = $model->builder();
+        if (! $builder->db()->tableExists($builder->getTable())) {
             return;
         }
 

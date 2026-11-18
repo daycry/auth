@@ -165,7 +165,7 @@ class Auth
         }
         $backchannel = array_filter(
             (array) config('AuthOAuth')->providers,
-            static fn ($provider): bool => is_array($provider) && ! empty($provider['backchannelLogout']),
+            static fn (array $provider): bool => ! empty($provider['backchannelLogout']),
         );
         if ($backchannel === []) {
             $disabledGroups[] = 'oauth-backchannel';

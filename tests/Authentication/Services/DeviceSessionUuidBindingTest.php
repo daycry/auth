@@ -17,6 +17,7 @@ use Daycry\Auth\Authentication\Services\DeviceSessionRecorder;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\FakeUser;
+use Tests\Support\FixedSessionIdDeviceSessionRecorder;
 
 /**
  * A revoked device session must stay revoked after the PHP session id is
@@ -35,18 +36,9 @@ final class DeviceSessionUuidBindingTest extends DatabaseTestCase
         $this->setUpFakeUser();
     }
 
-    private function recorder(string $sessionId): DeviceSessionRecorder
+    private function recorder(string $sessionId): FixedSessionIdDeviceSessionRecorder
     {
-        return new class ($sessionId) extends DeviceSessionRecorder {
-            public function __construct(public string $sessionId)
-            {
-            }
-
-            protected function currentSessionId(): string
-            {
-                return $this->sessionId;
-            }
-        };
+        return new FixedSessionIdDeviceSessionRecorder($sessionId);
     }
 
     public function testRevocationSurvivesSessionIdRegeneration(): void

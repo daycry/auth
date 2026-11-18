@@ -18,6 +18,7 @@ use CodeIgniter\Test\TestResponse;
 use Config\Services;
 use Daycry\Auth\Authentication\JWT\Adapters\DaycryJWTAdapter;
 use Daycry\Auth\Enums\IdentityType;
+use Daycry\Auth\Interfaces\SenderConstrainedRefreshTokenInterface;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\UserModel;
 use Tests\Support\DatabaseTestCase;
@@ -121,8 +122,10 @@ final class DpopTokenEndpointTest extends DatabaseTestCase
         $payload = (new DaycryJWTAdapter())->decode($tokens['access_token']);
         $this->assertSame(['jkt' => $key->thumbprint()], $payload['cnf']);
 
-        $identity = model(UserIdentityModel::class)->where('type', IdentityType::JWT_REFRESH->value)->first();
-        $this->assertSame($key->thumbprint(), service('jwtTokenRepository')->refreshTokenKey($identity));
+        $identity   = model(UserIdentityModel::class)->where('type', IdentityType::JWT_REFRESH->value)->first();
+        $repository = service('jwtTokenRepository');
+        $this->assertInstanceOf(SenderConstrainedRefreshTokenInterface::class, $repository);
+        $this->assertSame($key->thumbprint(), $repository->refreshTokenKey($identity));
     }
 
     public function testRsaProofsAreAccepted(): void

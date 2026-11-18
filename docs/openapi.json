@@ -1862,6 +1862,59 @@
           }
         }
       }
+    },
+    "/oauth/backchannel-logout/{provider}": {
+      "post": {
+        "operationId": "oidcBackchannelLogout",
+        "summary": "OpenID Connect Back-Channel Logout receiver (opt-in per provider: backchannelLogout).",
+        "description": "Server-to-server, CSRF-exempt. The logout_token is validated per OIDC Back-Channel Logout 1.0 section 2.6; the matching local sessions end on their next request.",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "logout_token"
+                ],
+                "properties": {
+                  "logout_token": {
+                    "type": "string",
+                    "maxLength": 16384
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Logout token accepted"
+          },
+          "400": {
+            "description": "Missing or invalid logout token (error=invalid_request)"
+          },
+          "404": {
+            "description": "Provider without back-channel logout"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          },
+          "501": {
+            "description": "Valid token but the sessions could not be ended (error=logout_failed)"
+          }
+        }
+      }
     }
   },
   "components": {

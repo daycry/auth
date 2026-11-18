@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace Tests\Services;
 
-use CodeIgniter\Config\Factories;
 use CodeIgniter\I18n\Time;
 use Config\Encryption;
 use Daycry\Auth\Commands\AuditCommand;
@@ -253,14 +252,13 @@ final class AuditHashChainTest extends DatabaseTestCase
         $this->enable();
         $this->record(2);
 
+        /** @var Encryption $config */
         $config      = config('Encryption');
         $old         = $config->key;
         $config->key = str_repeat("\x07", 32);
-        Factories::injectMock('config', 'Encryption', $config);
         $this->assertFalse((new AuditHashChain())->verify()->isIntact());
 
         $config->previousKeys = [$old];
-        Factories::injectMock('config', 'Encryption', $config);
         $this->record(1, 'rotated');
         $this->assertTrue((new AuditHashChain())->verify()->isIntact());
     }
@@ -272,7 +270,6 @@ final class AuditHashChainTest extends DatabaseTestCase
         /** @var Encryption $config */
         $config      = config('Encryption');
         $config->key = '';
-        Factories::injectMock('config', 'Encryption', $config);
 
         $this->assertSame(1, $this->verifyExitCode());
         $this->assertStringContainsString('Encryption', $this->io->getOutputs());
@@ -285,7 +282,6 @@ final class AuditHashChainTest extends DatabaseTestCase
         /** @var Encryption $config */
         $config      = config('Encryption');
         $config->key = '';
-        Factories::injectMock('config', 'Encryption', $config);
         $this->record(1, 'nokey');
 
         $rows = $this->rows();
