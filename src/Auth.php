@@ -159,6 +159,17 @@ class Auth
         if (! (bool) (setting('AuthSecurity.webauthnEnabled') ?? false)) {
             $disabledGroups[] = 'webauthn';
         }
+        // Organizations, enterprise SSO and SCIM: each group exists only when enabled.
+        $organizations = (bool) (setting('AuthOrganizations.enabled') ?? false);
+        if (! $organizations) {
+            $disabledGroups[] = 'organizations';
+        }
+        if (! $organizations || ! (bool) (setting('AuthOrganizations.ssoEnabled') ?? false)) {
+            $disabledGroups[] = 'sso';
+        }
+        if (! $organizations || ! (bool) (setting('AuthOrganizations.scimEnabled') ?? false)) {
+            $disabledGroups[] = 'scim';
+        }
 
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {

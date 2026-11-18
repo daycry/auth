@@ -78,6 +78,14 @@ class Auth extends BaseConfig
         'totp_backup_codes'    => 'auth_totp_backup_codes',
         'password_history'     => 'auth_password_history',
         'webauthn_credentials' => 'auth_webauthn_credentials',
+        // Organizations, enterprise SSO and SCIM (Config\AuthOrganizations)
+        'organizations'            => 'auth_organizations',
+        'organization_users'       => 'auth_organization_users',
+        'organization_invitations' => 'auth_organization_invitations',
+        'sso_connections'          => 'auth_sso_connections',
+        'sso_domains'              => 'auth_sso_domains',
+        'sso_replay'               => 'auth_sso_replay',
+        'scim_tokens'              => 'auth_scim_tokens',
     ];
 
     /** AUTHENTICATION CONFIGURATION */
@@ -391,6 +399,8 @@ class Auth extends BaseConfig
         // WebAuthn / passkeys
         'webauthn_setup'      => '\Daycry\Auth\Views\webauthn_setup',
         'webauthn_2fa_verify' => '\Daycry\Auth\Views\webauthn_2fa_verify',
+        // Organizations (Config\AuthOrganizations)
+        'organization-invitation-email' => '\Daycry\Auth\Views\Email\organization_invitation_email',
     ];
 
     /**
@@ -424,7 +434,7 @@ class Auth extends BaseConfig
      *
      * @var array<string, false|list<string>|string>
      */
-    public array $routeFilters = ['*' => 'rates:auth'];
+    public array $routeFilters = ['*' => 'rates:auth', 'scim' => false];
 
     public array $routes = [
         'register' => [
@@ -636,6 +646,41 @@ class Auth extends BaseConfig
             ['post', 'webauthn/login/verify', 'WebAuthnController::loginVerify', 'webauthn-login-verify'],
             ['post', 'webauthn/2fa/options', 'WebAuthnController::twoFactorOptions', 'webauthn-2fa-options'],
             ['post', 'webauthn/credentials/(:segment)/delete', 'WebAuthnController::deleteCredential/$1', 'webauthn-credential-delete'],
+        ],
+        // Registered only when AuthOrganizations::$enabled is true.
+        'organizations' => [
+            ['get', 'organizations', 'OrganizationController::index', 'organizations', 'chain'],
+            ['post', 'organizations', 'OrganizationController::create', 'organization-create', 'chain'],
+            ['get', 'organizations/invitations/accept', 'OrganizationController::invitation', 'organization-invitation-accept', 'chain'],
+            ['post', 'organizations/invitations/accept', 'OrganizationController::acceptInvitation', 'organization-invitation-accept-action', 'chain'],
+            ['get', 'organizations/(:segment)', 'OrganizationController::show/$1', 'organization-show', 'chain'],
+            ['post', 'organizations/(:segment)', 'OrganizationController::update/$1', 'organization-update', 'chain'],
+            ['post', 'organizations/(:segment)/delete', 'OrganizationController::delete/$1', 'organization-delete', 'chain'],
+            ['post', 'organizations/(:segment)/switch', 'OrganizationController::switch/$1', 'organization-switch', 'chain'],
+            ['get', 'organizations/(:segment)/members', 'OrganizationController::members/$1', 'organization-members', 'chain'],
+            ['post', 'organizations/(:segment)/members/(:segment)/role', 'OrganizationController::changeRole/$1/$2', 'organization-member-role', 'chain'],
+            ['post', 'organizations/(:segment)/members/(:segment)/remove', 'OrganizationController::removeMember/$1/$2', 'organization-member-remove', 'chain'],
+            ['get', 'organizations/(:segment)/invitations', 'OrganizationController::invitations/$1', 'organization-invitations', 'chain'],
+            ['post', 'organizations/(:segment)/invitations', 'OrganizationController::invite/$1', 'organization-invite', 'chain'],
+            ['post', 'organizations/(:segment)/invitations/(:segment)/revoke', 'OrganizationController::revokeInvitation/$1/$2', 'organization-invitation-revoke', 'chain'],
+        ],
+        // SCIM 2.0 (machine-to-machine, bearer token): registered only when
+        // AuthOrganizations::$enabled and $scimEnabled are true. CSRF-exempt it.
+        'scim' => [
+            ['get', 'scim/v2/ServiceProviderConfig', 'ScimController::serviceProviderConfig', 'scim-service-provider-config'],
+            ['get', 'scim/v2/ResourceTypes', 'ScimController::resourceTypes', 'scim-resource-types'],
+            ['get', 'scim/v2/ResourceTypes/(:segment)', 'ScimController::resourceTypes/$1', 'scim-resource-type'],
+            ['get', 'scim/v2/Schemas', 'ScimController::schemas', 'scim-schemas'],
+            ['get', 'scim/v2/Schemas/(:segment)', 'ScimController::schemas/$1', 'scim-schema'],
+            ['get', 'scim/v2/Users', 'ScimController::users', 'scim-users'],
+            ['post', 'scim/v2/Users', 'ScimController::createUser', 'scim-user-create'],
+            ['get', 'scim/v2/Users/(:segment)', 'ScimController::user/$1', 'scim-user'],
+            ['put', 'scim/v2/Users/(:segment)', 'ScimController::replaceUser/$1', 'scim-user-replace'],
+            ['patch', 'scim/v2/Users/(:segment)', 'ScimController::patchUser/$1', 'scim-user-patch'],
+            ['delete', 'scim/v2/Users/(:segment)', 'ScimController::deleteUser/$1', 'scim-user-delete'],
+            ['get', 'scim/v2/Groups', 'ScimController::groups', 'scim-groups'],
+            ['get', 'scim/v2/Groups/(:segment)', 'ScimController::group/$1', 'scim-group'],
+            ['patch', 'scim/v2/Groups/(:segment)', 'ScimController::patchGroup/$1', 'scim-group-patch'],
         ],
     ];
 

@@ -27,7 +27,11 @@ use Daycry\Auth\Interfaces\JwksProviderInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
+use Daycry\Auth\Interfaces\OrganizationInvitationMailerInterface;
+use Daycry\Auth\Interfaces\OrganizationRepositoryInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
+use Daycry\Auth\Interfaces\ScimProvisionerInterface;
+use Daycry\Auth\Interfaces\ScimTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
@@ -37,6 +41,7 @@ use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
+use Daycry\Auth\Libraries\OrganizationInvitationMailer;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
@@ -44,12 +49,16 @@ use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
 use Daycry\Auth\Models\AccessTokenRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
+use Daycry\Auth\Models\OrganizationRepository;
+use Daycry\Auth\Models\ScimTokenRepository;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
 use Daycry\Auth\Services\AuditLogger;
 use Daycry\Auth\Services\MfaPolicy;
+use Daycry\Auth\Services\OrganizationContext;
 use Daycry\Auth\Services\PasswordChangeRecorder;
+use Daycry\Auth\Services\ScimProvisioner;
 use Daycry\Auth\Services\UserAnonymizer;
 use Daycry\Auth\Services\UserDataExporter;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -265,6 +274,67 @@ class Services extends BaseService
         }
 
         return new GroupPermissionRepository();
+    }
+
+    /**
+     * Organizations, memberships and invitations persistence. Override this
+     * binding to change how tenants are stored.
+     */
+    public static function organizationRepository(bool $getShared = true): OrganizationRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('organizationRepository');
+        }
+
+        return new OrganizationRepository();
+    }
+
+    /**
+     * Organization invitation e-mails. Override to change the template or transport.
+     */
+    public static function organizationInvitationMailer(bool $getShared = true): OrganizationInvitationMailerInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('organizationInvitationMailer');
+        }
+
+        return new OrganizationInvitationMailer();
+    }
+
+    /**
+     * The current organization of the request (header / session backed).
+     */
+    public static function organizationContext(bool $getShared = true): OrganizationContext
+    {
+        if ($getShared) {
+            return self::getSharedInstance('organizationContext');
+        }
+
+        return new OrganizationContext();
+    }
+
+    /**
+     * SCIM bearer tokens (hashed, organization-scoped).
+     */
+    public static function scimTokenRepository(bool $getShared = true): ScimTokenRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('scimTokenRepository');
+        }
+
+        return new ScimTokenRepository();
+    }
+
+    /**
+     * SCIM 2.0 Users/Groups operations of one organization.
+     */
+    public static function scimProvisioner(bool $getShared = true): ScimProvisionerInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('scimProvisioner');
+        }
+
+        return new ScimProvisioner();
     }
 
     /**
