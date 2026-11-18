@@ -835,6 +835,13 @@ Events::on('oauth-login', static function (object $user, string $provider): void
 
 ---
 
+## OpenID Connect logout
+
+Providers can end local sessions through **back-channel logout**, and signing
+out can also end the provider session (**RP-initiated logout**). Both are
+opt-in per provider (`backchannelLogout`, `jwksUri`, `endSessionEndpoint`,
+`postLogoutRedirectUri`); see [OpenID Connect logout](31-oidc-logout.md).
+
 ## Testing OAuth
 
 ### Mocking the Provider

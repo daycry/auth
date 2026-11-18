@@ -18,6 +18,7 @@ use Daycry\Auth\Models\AuditLogModel;
 use Daycry\Auth\Models\BaseModel;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\LoginModel;
+use Daycry\Auth\Models\OidcSessionModel;
 use Daycry\Auth\Models\RememberModel;
 use RuntimeException;
 use Throwable;
@@ -63,6 +64,7 @@ class PurgeCommand extends BaseCommand
         try {
             model(RememberModel::class)->purgeOldRememberTokens();
             model(DeviceSessionModel::class)->purgeOldSessions($days);
+            $this->purgeOidcSessions($days);
 
             $loginDays = (int) ($params['logins'] ?? setting('AuthSecurity.loginRetentionDays') ?? 0);
             $auditDays = (int) ($params['audit'] ?? setting('AuthSecurity.auditRetentionDays') ?? 0);
@@ -86,6 +88,22 @@ class PurgeCommand extends BaseCommand
 
             return 1;
         }
+    }
+
+    /**
+     * OIDC back-channel sessions ended, or started, more than $days ago. Browser
+     * sessions do not outlive `Config\Session::$expiration`, so an older row
+     * no longer protects a live session. Skipped until the table is migrated.
+     */
+    protected function purgeOidcSessions(int $days): void
+    {
+        $model = model(OidcSessionModel::class);
+        if (! $model->builder()->db()->tableExists($model->getTable())) {
+            return;
+        }
+
+        $cutoff = Time::now()->subDays($days)->format('Y-m-d H:i:s');
+        $model->builder()->groupStart()->where('logged_out_at <', $cutoff)->orWhere('created_at <', $cutoff)->groupEnd()->delete();
     }
 
     /**

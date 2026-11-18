@@ -28,6 +28,7 @@ use Daycry\Auth\Interfaces\JwksProviderInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
+use Daycry\Auth\Interfaces\OidcLogoutManagerInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
@@ -40,6 +41,7 @@ use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Dpop\DpopProofValidator;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
+use Daycry\Auth\Libraries\Oauth\OidcLogoutManager;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
@@ -403,6 +405,18 @@ class Services extends BaseService
         }
 
         return new DpopProofValidator();
+    }
+
+    /**
+     * OIDC relying-party logout: back-channel and RP-initiated logout.
+     */
+    public static function oidcLogoutManager(bool $getShared = true): OidcLogoutManagerInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcLogoutManager');
+        }
+
+        return new OidcLogoutManager();
     }
 
     /**

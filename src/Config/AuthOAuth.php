@@ -53,6 +53,13 @@ class AuthOAuth extends BaseConfig
     // oidc: true also requests a nonce and validates ID-token claims from the
     // direct HTTPS token response. Requires issuer + clientId and a UserInfo sub
     // matching the token. This is an OAuth client, not an OIDC discovery server.
+    // OIDC logout (docs/31-oidc-logout.md), all optional and off by default:
+    // backchannelLogout: true registers POST oauth/backchannel-logout/<alias>
+    //   (CSRF-exempt) and needs issuer, clientId and jwksUri (https JWKS URL).
+    // endSessionEndpoint: https URL; logout then redirects there with
+    //   id_token_hint, client_id, post_logout_redirect_uri and state.
+    // postLogoutRedirectUri: registered post-logout URI sent with it.
+    // logoutTokenAlgorithms (asymmetric JWS algs) / logoutTokenMaxAge (300 s).
     public array $providers = [
         // ----------------------------------------------------------------
         // Microsoft Azure AD / Entra ID   (thenetworg/oauth2-azure)
