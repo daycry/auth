@@ -131,3 +131,47 @@ Retiring a remember-me cookie also removes its matching server token after
 checking the validator; supplying a selector without its secret cannot revoke a
 different device. `Auth::$redirects['force_reset']` now points to the supplied
 `auth/force-reset` form instead of the application's home page.
+
+## NIST SP 800-63B-4 password profile
+
+[NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) §3.1.1.2
+asks for at least 15 characters when a password is the account's **only**
+authenticator, and accepts 8 characters when the password is one factor of a
+multi-factor login. Enable that split with
+`AuthSecurity::$minimumPasswordLengthSingleFactor` (default `0` = off):
+
+```php
+// app/Config/AuthSecurity.php — "NIST 800-63B-4 profile"
+public int $minimumPasswordLength             = 8;  // multi-factor accounts
+public int $minimumPasswordLengthSingleFactor = 15; // password-only accounts
+public array $passwordValidators = [
+    CompositionValidator::class,     // length (no composition rules)
+    NothingPersonalValidator::class,
+    DictionaryValidator::class,      // blocklist of common passwords
+    // PwnedValidator::class,        // optional breach-corpus screening
+];
+public int $passwordMaxAge = 0;      // NIST: no periodic rotation
+```
+
+When the value is greater than `$minimumPasswordLength`, every password
+creation or change — registration, password reset, forced reset, the
+self-service change/set password form and `php spark auth:user create|password`
+— requires at least that many characters unless the account:
+
+- has a confirmed second factor: a confirmed TOTP secret, an active passkey
+  while `$webauthnEnabled` is true, or a verified SMS phone while
+  `$smsTwoFactorEnabled` is true (see [SMS 2FA](22-sms-2fa.md)); or
+- is subject to mandatory MFA (`$mfaRequired`, `$mfaRequiredGroups`; see
+  [Mandatory MFA](18-mfa-policy.md)).
+
+A new registration has no factor yet, so the longer minimum applies to it. The
+rejection message states the length and that a second factor allows a shorter
+password. Factor detection uses `service('mfaPolicy')->hasFactor()` and
+`->requires()`, so a replaced MFA policy also decides what counts here;
+`Passwords::minimumLengthFor(?User $user)` returns the length that applies to
+an account (null = a new one) for form hints.
+
+The profile never changes stored passwords and is checked only when a password
+is chosen: removing the last second factor does not force a reset. NIST forbids
+periodic rotation and composition rules, so keep `$passwordMaxAge = 0`; enable
+`PwnedValidator` only if your deployment may call the HaveIBeenPwned range API.

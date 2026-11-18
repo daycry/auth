@@ -249,6 +249,26 @@ class UserCommand extends BaseCommand
     }
 
     /**
+     * Enforces `AuthSecurity::$minimumPasswordLengthSingleFactor` (NIST SP
+     * 800-63B-4) for an account protected by the password alone; the base
+     * minimum is already part of the prompt validation rules.
+     *
+     * @param UserEntity|null $user The account, null for a new one
+     *
+     * @throws BadInputException
+     */
+    private function assertSingleFactorPasswordLength(string $password, ?UserEntity $user): void
+    {
+        /** @var AuthSecurity $config */
+        $config  = config('AuthSecurity');
+        $minimum = service('passwords')->minimumLengthFor($user);
+
+        if ($minimum > $config->minimumPasswordLength && mb_strlen($password, 'UTF-8') < $minimum) {
+            throw new BadInputException(lang('AuthFactors.errorPasswordLengthSingleFactor', [$minimum]));
+        }
+    }
+
+    /**
      * Create a new user
      *
      * @param string|null $username User name to create (optional)
@@ -286,6 +306,8 @@ class UserCommand extends BaseCommand
         if ($password !== $passwordConfirm) {
             throw new BadInputException("The passwords don't match");
         }
+        // A new account has no second factor yet.
+        $this->assertSingleFactorPasswordLength($password, null);
         $data['password'] = $password;
 
         // Run validation if the user has passed username and/or email via command line
@@ -512,6 +534,8 @@ class UserCommand extends BaseCommand
             if ($password !== $passwordConfirm) {
                 throw new BadInputException("The passwords don't match");
             }
+
+            $this->assertSingleFactorPasswordLength($password, $user);
 
             $userModel = model(UserModel::class);
 
