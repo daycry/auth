@@ -139,8 +139,8 @@ class CaptchaFilter implements FilterInterface
         }
 
         session()->setFlashdata('_ci_old_input', [
-            'get'  => $request->getGet() ?? [],
-            'post' => $this->safeOldInput((array) ($request->getPost() ?? [])),
+            'get'  => (array) $request->getGet(),
+            'post' => $this->safeOldInput((array) $request->getPost()),
         ]);
 
         // Built-in forms are shown on the same path they post to; for an

@@ -65,7 +65,7 @@ final class HttpCaptchaVerifierTest extends TestCase
         $this->assertSame('secret-key', $client->lastOptions['form_params']['secret']);
         $this->assertSame('the-token', $client->lastOptions['form_params']['response']);
         $this->assertSame('203.0.113.7', $client->lastOptions['form_params']['remoteip']);
-        $this->assertSame(2.0, (float) $client->lastOptions['timeout']);
+        $this->assertEqualsWithDelta(2.0, (float) $client->lastOptions['timeout'], PHP_FLOAT_EPSILON);
         $this->assertFalse($client->lastOptions['allow_redirects']);
         $this->assertFalse($client->lastOptions['http_errors']);
     }
@@ -319,6 +319,6 @@ final class HttpCaptchaVerifierTest extends TestCase
 
     public function testServiceIsBound(): void
     {
-        $this->assertInstanceOf(CaptchaVerifierInterface::class, service('captchaVerifier'));
+        $this->assertInstanceOf(HttpCaptchaVerifier::class, service('captchaVerifier'));
     }
 }

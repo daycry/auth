@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Tests\Authentication\Filters;
 
+use ArrayObject;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Router\RouteCollection;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -236,13 +237,13 @@ final class CaptchaFilterTest extends DatabaseTestCase
     public function testFailureFiresAnEventWithoutTheToken(): void
     {
         $this->boot([], false, CaptchaVerifierInterface::LOW_SCORE);
-        $captured = [];
-        Events::on('captcha-failed', static function (string $form, string $reason) use (&$captured): void {
-            $captured = [$form, $reason];
+        $captured = new ArrayObject();
+        Events::on('captcha-failed', static function (mixed ...$args) use ($captured): void {
+            $captured->exchangeArray($args);
         });
 
         $this->post('login', ['cf-turnstile-response' => 'secret-token']);
 
-        $this->assertSame(['login', CaptchaVerifierInterface::LOW_SCORE], $captured);
+        $this->assertSame(['login', CaptchaVerifierInterface::LOW_SCORE], $captured->getArrayCopy());
     }
 }

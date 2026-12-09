@@ -16,6 +16,8 @@ namespace Daycry\Auth;
 use BadMethodCallException;
 use CodeIgniter\Router\RouteCollection;
 use Daycry\Auth\Authentication\Authentication;
+use Daycry\Auth\Authentication\Authenticators\Session;
+use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
 use Daycry\Auth\Config\Auth as AuthConfig;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
@@ -165,6 +167,9 @@ class Auth
         if (! ConsentDocuments::enabled()) {
             $disabledGroups[] = 'consent';
         }
+        if (! ImpersonationPolicy::config()['enabled']) {
+            $disabledGroups[] = 'impersonation';
+        }
 
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {
@@ -206,6 +211,23 @@ class Auth
                 }
             }
         });
+    }
+
+    /**
+     * Whether an administrator is impersonating the signed-in session user.
+     * Safe to call from views and filters whatever the active authenticator.
+     */
+    public function isImpersonating(): bool
+    {
+        if (! array_key_exists('session', $this->config->authenticators)) {
+            return false;
+        }
+
+        $this->ensureAuthentication();
+
+        $session = $this->authenticate->factory('session');
+
+        return $session instanceof Session && $session->isImpersonating();
     }
 
     /**

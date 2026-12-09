@@ -126,4 +126,12 @@ class ForcePasswordResetController extends BaseAuthController
             'new_password_confirm' => 'required|matches[new_password]',
         ];
     }
+
+    /**
+     * An administrator never sets the user's password.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return true;
+    }
 }

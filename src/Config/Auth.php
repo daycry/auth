@@ -414,6 +414,8 @@ class Auth extends BaseConfig
         // Consent / terms tracking
         'consent'        => '\Daycry\Auth\Views\consent',
         'consent-fields' => '\Daycry\Auth\Views\_consent_fields',
+        // Administrator impersonation banner (impersonation_banner() helper)
+        'impersonation_banner' => '\Daycry\Auth\Views\_impersonation_banner',
     ];
 
     /**
@@ -654,6 +656,9 @@ class Auth extends BaseConfig
         'consent' => [
             ['get', 'account/consent', 'ConsentController::show', 'consent', 'auth:session'],
             ['post', 'account/consent', 'ConsentController::update', 'consent-action', 'auth:session'],
+        ],
+        'impersonation' => [
+            ['post', 'auth/impersonate/stop', 'ImpersonationController::stop', 'impersonate-stop', 'auth:session'],
         ],
         'webauthn' => [
             ['get', 'webauthn/credentials/sync', 'WebAuthnController::credentialSignals', 'webauthn-credential-sync', 'auth:session'],

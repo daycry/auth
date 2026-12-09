@@ -86,6 +86,16 @@ class UserSecurityController extends BaseAuthController
     }
 
     /**
+     * During an impersonation only the read-only overview and login activity
+     * stay available: credentials, factors, step-up proofs, sessions, export,
+     * OAuth links and deletion belong to the user.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return ! in_array(strtolower($method), ['index', 'loginactivity'], true);
+    }
+
+    /**
      * Security overview: device sessions + TOTP status.
      */
     public function index(): string

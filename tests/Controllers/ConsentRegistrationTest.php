@@ -13,11 +13,12 @@ declare(strict_types=1);
 
 namespace Tests\Controllers;
 
+use Daycry\Auth\Entities\User;
+use ArrayObject;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Test\FeatureTestTrait;
 use Config\Services;
 use Daycry\Auth\Auth as AuthService;
-use Daycry\Auth\Entities\User;
 use Tests\Support\DatabaseTestCase;
 
 /**
@@ -91,7 +92,7 @@ final class ConsentRegistrationTest extends DatabaseTestCase
         $errors = session('errors');
         $this->assertArrayHasKey('email', $errors);
         $this->assertArrayHasKey('consent.terms', $errors);
-        $this->assertStringContainsString('Terms of Service', $errors['consent.terms']);
+        $this->assertStringContainsString('Terms of Service', (string) $errors['consent.terms']);
     }
 
     public function testJsonRegistrationWithoutRequiredConsentIs422(): void
@@ -110,20 +111,20 @@ final class ConsentRegistrationTest extends DatabaseTestCase
     public function testRegistrationRecordsRequiredAndTickedOptionalConsents(): void
     {
         $this->boot();
-        $events = [];
-        Events::on('consent-accepted', static function (User $user, string $document, string $version) use (&$events): void {
-            $events[] = $document . '@' . $version;
+        $events = new ArrayObject();
+        Events::on('consent-accepted', static function (mixed ...$args) use ($events): void {
+            $events[] = $args[1] . '@' . $args[2];
         });
 
         $result = $this->post('register', $this->form(['terms' => '1', 'privacy' => 'on', 'marketing' => '1']));
 
         $result->assertRedirect();
         $user = model(config('Auth')->userProvider)->findByCredentials(['email' => 'alice@example.com']);
-        $this->assertNotNull($user);
+        $this->assertInstanceOf(User::class, $user);
         $this->seeInDatabase($this->tables['user_consents'], ['user_id' => $user->id, 'document' => 'terms', 'version' => '2026-01-01', 'ip_address' => '0.0.0.0']);
         $this->seeInDatabase($this->tables['user_consents'], ['user_id' => $user->id, 'document' => 'privacy', 'version' => '3']);
         $this->seeInDatabase($this->tables['user_consents'], ['user_id' => $user->id, 'document' => 'marketing', 'version' => '1']);
-        $this->assertSame(['terms@2026-01-01', 'privacy@3', 'marketing@1'], $events);
+        $this->assertSame(['terms@2026-01-01', 'privacy@3', 'marketing@1'], $events->getArrayCopy());
         $this->assertSame([], $user->pendingRequiredConsents());
     }
 

@@ -35,6 +35,14 @@ class WebAuthnController extends BaseAuthController
     }
 
     /**
+     * Passkeys belong to the user: no ceremony runs during an impersonation.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return true;
+    }
+
+    /**
      * Whether passkeys are enabled (`AuthSecurity::$webauthnEnabled`).
      */
     protected function enabled(): bool

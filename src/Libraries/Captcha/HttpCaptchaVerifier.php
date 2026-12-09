@@ -74,24 +74,24 @@ class HttpCaptchaVerifier implements CaptchaVerifierInterface
             return $this->unavailable($config['failOpen']);
         }
 
-        return $this->evaluate($data, $config, $form);
+        return $this->evaluate($data, $config['provider'], $config['minScore'], $config['expectedHostname'], $form);
     }
 
     /**
      * Applies the acceptance rules to a decoded siteverify answer.
      *
-     * @param array<string, mixed>                                                                                     $data
-     * @param array{provider: string, minScore: float, expectedHostname: list<string>, failOpen: bool, timeout: float} $config
+     * @param array<string, mixed> $data      Decoded provider answer
+     * @param list<string>         $hostnames Accepted hostnames (empty = not checked)
      */
-    protected function evaluate(array $data, array $config, string $form): Result
+    protected function evaluate(array $data, string $provider, float $minScore, array $hostnames, string $form): Result
     {
         if (($data['success'] ?? null) !== true) {
             return $this->fail(self::INVALID);
         }
 
-        if ($config['provider'] === 'recaptcha_v3') {
+        if ($provider === 'recaptcha_v3') {
             $score = $data['score'] ?? null;
-            if ((! is_int($score) && ! is_float($score)) || (float) $score < $config['minScore']) {
+            if ((! is_int($score) && ! is_float($score)) || (float) $score < $minScore) {
                 return $this->fail(self::LOW_SCORE);
             }
 
@@ -100,9 +100,9 @@ class HttpCaptchaVerifier implements CaptchaVerifierInterface
             }
         }
 
-        if ($config['expectedHostname'] !== []) {
+        if ($hostnames !== []) {
             $hostname = $data['hostname'] ?? null;
-            if (! is_string($hostname) || ! in_array(strtolower($hostname), $config['expectedHostname'], true)) {
+            if (! is_string($hostname) || ! in_array(strtolower($hostname), $hostnames, true)) {
                 return $this->fail(self::WRONG_HOSTNAME);
             }
         }

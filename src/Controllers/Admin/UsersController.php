@@ -14,8 +14,11 @@ declare(strict_types=1);
 namespace Daycry\Auth\Controllers\Admin;
 
 use CodeIgniter\HTTP\RedirectResponse;
+use CodeIgniter\HTTP\ResponseInterface;
+use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\AuthorizationException;
+use Daycry\Auth\Exceptions\ImpersonationException;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\GroupModel;
 use Daycry\Auth\Models\PermissionModel;
@@ -229,6 +232,57 @@ class UsersController extends BaseAdminController
 
         return redirect()->route('admin-users')
             ->with('message', 'User deleted permanently.');
+    }
+
+    /**
+     * Starts impersonating a user ("login as"). POST + CSRF; requires the
+     * configured permission and, by default, a fresh step-up confirmation.
+     * Answers 404 while AuthSecurity::$impersonation['enabled'] is false.
+     *
+     * @param int|string $id
+     */
+    public function impersonate($id): ResponseInterface
+    {
+        if (! ImpersonationPolicy::config()['enabled']) {
+            if ($this->expectsJsonResponse()) {
+                return $this->authJsonResponse(['status' => 'error', 'message' => lang('AuthCompliance.impersonationDisabled')], 404);
+            }
+
+            return $this->response->setStatusCode(404)->setBody(lang('AuthCompliance.impersonationDisabled'));
+        }
+
+        $user = $this->findUserOr404((int) $id);
+
+        if ($user instanceof RedirectResponse) {
+            return $this->expectsJsonResponse()
+                ? $this->authJsonResponse(['status' => 'error', 'message' => 'User not found.'], 404)
+                : $user;
+        }
+
+        $userPage = route_to('admin-user-show', $user->id) !== false ? url_to('admin-user-show', $user->id) : null;
+
+        try {
+            $this->getSessionAuthenticator()->impersonate($user);
+        } catch (ImpersonationException $e) {
+            if ($this->expectsJsonResponse()) {
+                return $this->authJsonResponse(['status' => 'error', 'code' => $e->reasonCode, 'message' => $e->getMessage()], 403);
+            }
+
+            if ($e->reasonCode === ImpersonationException::CONFIRMATION_REQUIRED && route_to('password-confirm-show') !== false) {
+                if ($userPage !== null) {
+                    session()->setTempdata('passwordConfirmIntendedUrl', $userPage, 300);
+                }
+
+                return redirect()->route('password-confirm-show')->with('error', $e->getMessage());
+            }
+
+            return redirect()->to($userPage ?? config('Auth')->loginRedirect())->with('error', $e->getMessage());
+        }
+
+        return $this->handleSuccess(
+            config('Auth')->loginRedirect(),
+            lang('AuthCompliance.impersonationStarted', [(string) ($user->username ?? $user->email ?? $user->id)]),
+        );
     }
 
     // ── Private helpers ───────────────────────────────────────────

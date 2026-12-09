@@ -13,11 +13,11 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use CodeIgniter\HTTP\Response;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\HTTP\URI;
 use CodeIgniter\Test\Mock\MockCURLRequest;
 use Config\App;
+use Config\Services;
 use Throwable;
 
 /**
@@ -44,7 +44,7 @@ final class FakeCaptchaHttpClient extends MockCURLRequest
     public function __construct(array|string $payload = ['success' => true], int $status = 200)
     {
         $config = config(App::class);
-        parent::__construct($config, new URI(), new Response($config), []);
+        parent::__construct($config, new URI(), Services::response($config, false));
 
         $body = is_array($payload) ? json_encode($payload, JSON_THROW_ON_ERROR) : $payload;
         $this->setOutput(sprintf("HTTP/1.1 %d Status\r\nContent-Type: application/json\r\n\r\n%s", $status, $body));

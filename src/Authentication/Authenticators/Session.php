@@ -24,6 +24,7 @@ use Config\Services;
 use Daycry\Auth\Authentication\Passwords;
 use Daycry\Auth\Authentication\Passwords\PwnedValidator;
 use Daycry\Auth\Authentication\Services\DeviceSessionRecorder;
+use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
 use Daycry\Auth\Authentication\Services\PendingActionCoordinator;
 use Daycry\Auth\Authentication\Services\RememberMe;
 use Daycry\Auth\Authentication\Services\SuspiciousLoginDetector;
@@ -34,6 +35,7 @@ use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Enums\AuthenticationState;
 use Daycry\Auth\Enums\IdentityType;
 use Daycry\Auth\Exceptions\AuthenticationException;
+use Daycry\Auth\Exceptions\ImpersonationException;
 use Daycry\Auth\Exceptions\InvalidArgumentException;
 use Daycry\Auth\Exceptions\SecurityException;
 use Daycry\Auth\Interfaces\ActionInterface;
@@ -44,6 +46,7 @@ use Daycry\Auth\Models\RememberModel;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Result;
 use Daycry\Auth\Services\AuditLogger;
+use Daycry\Auth\Services\MfaPolicy;
 use Throwable;
 
 /**
@@ -61,6 +64,11 @@ class Session extends Base implements AuthenticatorInterface
      * Session key holding the Unix time of the last interactive sign-in.
      */
     public const AUTHENTICATED_AT_KEY = 'auth_authenticated_at';
+
+    /**
+     * Session key holding the state of an administrator impersonation.
+     */
+    public const IMPERSONATION_KEY = 'auth_impersonation';
 
     // Identity types
     public const ID_TYPE_EMAIL_PASSWORD = IdentityType::EMAIL_PASSWORD->value;
@@ -524,6 +532,13 @@ class Session extends Base implements AuthenticatorInterface
             return;
         }
 
+        // Logging out of an impersonated account returns to the administrator.
+        if (is_array(session(self::IMPERSONATION_KEY))) {
+            $this->stopImpersonating('logout');
+
+            return;
+        }
+
         // Terminate the device session record if tracking is enabled
         if ($this->tracksDeviceSessions()) {
             $this->deviceRecorder->terminateCurrentSession();
@@ -756,7 +771,7 @@ class Session extends Base implements AuthenticatorInterface
             }
             $this->rememberMe->removeKey();
             $this->removeSessionUserInfo();
-            session()->remove([self::AUTHENTICATED_AT_KEY, 'auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', 'auth_session_started_at', 'auth_last_activity_at']);
+            session()->remove([self::AUTHENTICATED_AT_KEY, self::IMPERSONATION_KEY, 'auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', 'auth_session_started_at', 'auth_last_activity_at']);
             session()->set('auth_session_expired', true);
             $this->user      = null;
             $this->userState = AuthenticationState::ANONYMOUS;
@@ -808,6 +823,10 @@ class Session extends Base implements AuthenticatorInterface
             }
 
             $this->userState = AuthenticationState::LOGGED_IN;
+
+            if (is_array(session(self::IMPERSONATION_KEY))) {
+                $this->enforceImpersonationLimits();
+            }
 
             return;
         }
@@ -955,7 +974,7 @@ class Session extends Base implements AuthenticatorInterface
 
         $this->user = $user;
 
-        session()->remove(['auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY, 'auth_session_expired']);
+        session()->remove(['auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY, self::IMPERSONATION_KEY, 'auth_session_expired']);
         session()->set('auth_session_started_at', time());
         session()->set('auth_last_activity_at', time());
 
@@ -980,6 +999,282 @@ class Session extends Base implements AuthenticatorInterface
 
         // When logged in, ensure cache control headers are in place
         $response->noCache();
+    }
+
+    /**
+     * Creates the user-level impersonation rules. Override to add rules.
+     */
+    protected function createImpersonationPolicy(): ImpersonationPolicy
+    {
+        return new ImpersonationPolicy();
+    }
+
+    /**
+     * Signs the current (administrator) user in as $target without a login of
+     * the target: no remember-me token, no device session, no `login` event.
+     * The session id is regenerated and every step-up / MFA proof is dropped.
+     *
+     * @throws ImpersonationException When any rule refuses it
+     */
+    public function impersonate(User $target): void
+    {
+        $config = ImpersonationPolicy::config();
+
+        if (! $config['enabled']) {
+            throw ImpersonationException::because(ImpersonationException::DISABLED);
+        }
+
+        if (! $this->loggedIn() || ! $this->user instanceof User) {
+            throw ImpersonationException::because(ImpersonationException::NOT_AUTHENTICATED);
+        }
+
+        if (is_array(session(self::IMPERSONATION_KEY))) {
+            throw ImpersonationException::because(ImpersonationException::NESTED);
+        }
+
+        $impersonator = $this->user;
+
+        // A session restored from a remember-me cookie never carries this stamp.
+        if ((int) session(self::AUTHENTICATED_AT_KEY) <= 0) {
+            throw ImpersonationException::because(ImpersonationException::NOT_INTERACTIVE);
+        }
+
+        $policy = $this->createImpersonationPolicy();
+
+        if (! $policy->mayImpersonate($impersonator)) {
+            throw ImpersonationException::because(ImpersonationException::FORBIDDEN);
+        }
+
+        if ($config['requireRecentConfirmation'] && ! $this->hasFreshConfirmation($impersonator)) {
+            throw ImpersonationException::because(ImpersonationException::CONFIRMATION_REQUIRED);
+        }
+
+        $denial = $policy->denial($impersonator, $target);
+        if ($denial !== null) {
+            throw ImpersonationException::because($denial);
+        }
+
+        $state = [
+            'impersonator_id'  => $impersonator->id,
+            'target_id'        => $target->id,
+            'started_at'       => time(),
+            'authenticated_at' => (int) session(self::AUTHENTICATED_AT_KEY),
+            'mfa_user'         => session(MfaPolicy::PROOF_USER_KEY),
+            'mfa_at'           => session(MfaPolicy::PROOF_AT_KEY),
+        ];
+
+        $this->regenerateImpersonationSession();
+
+        session()->remove([MfaPolicy::PROOF_USER_KEY, MfaPolicy::PROOF_AT_KEY, 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY]);
+        session()->set(self::IMPERSONATION_KEY, $state);
+        session()->set('auth_last_activity_at', time());
+        $this->setSessionKey('id', $target->id);
+
+        $this->user           = $target;
+        $this->userState      = AuthenticationState::LOGGED_IN;
+        $this->shouldRemember = false;
+
+        service('auditLogger')->record(
+            AuditLogger::EVENT_IMPERSONATION_STARTED,
+            (int) $target->id,
+            ['max_duration' => $config['maxDuration']],
+            (int) $impersonator->id,
+        );
+
+        Events::trigger('impersonation-started', $impersonator->id, $target->id);
+    }
+
+    /**
+     * Ends the impersonation and signs the administrator back in (new session
+     * id, their own sign-in time and MFA proof restored, step-up not). When
+     * the administrator no longer exists or is banned, the whole session is
+     * signed out instead. No-op when not impersonating.
+     *
+     * @param string $reason 'manual', 'expired', 'logout', 'disabled' (recorded in the audit log and event)
+     */
+    public function stopImpersonating(string $reason = 'manual'): void
+    {
+        $state = session(self::IMPERSONATION_KEY);
+
+        if (! is_array($state)) {
+            return;
+        }
+
+        $impersonator = $this->provider->findById($state['impersonator_id'] ?? 0);
+
+        if (! $impersonator instanceof User || $impersonator->isBanned()) {
+            $this->endImpersonatedSession($state);
+
+            return;
+        }
+
+        $this->regenerateImpersonationSession();
+
+        session()->remove([self::IMPERSONATION_KEY, MfaPolicy::PROOF_USER_KEY, MfaPolicy::PROOF_AT_KEY, 'password_confirmed_at', 'auth_step_up_user']);
+
+        if ((int) ($state['authenticated_at'] ?? 0) > 0) {
+            session()->set(self::AUTHENTICATED_AT_KEY, (int) $state['authenticated_at']);
+        }
+
+        if ((string) ($state['mfa_user'] ?? '') === (string) $impersonator->id && (int) ($state['mfa_at'] ?? 0) > 0) {
+            session()->set(MfaPolicy::PROOF_USER_KEY, (string) $impersonator->id);
+            session()->set(MfaPolicy::PROOF_AT_KEY, (int) $state['mfa_at']);
+        }
+
+        session()->set('auth_last_activity_at', time());
+        $this->setSessionKey('id', $impersonator->id);
+
+        $this->user      = $impersonator;
+        $this->userState = AuthenticationState::LOGGED_IN;
+
+        $this->recordImpersonationStopped($state, $reason);
+    }
+
+    /**
+     * Whether an administrator is currently impersonating the signed-in user.
+     */
+    public function isImpersonating(): bool
+    {
+        return $this->loggedIn() && is_array(session(self::IMPERSONATION_KEY));
+    }
+
+    /**
+     * The administrator behind the current impersonation, or null.
+     */
+    public function getImpersonator(): ?User
+    {
+        if (! $this->isImpersonating()) {
+            return null;
+        }
+
+        $state = session(self::IMPERSONATION_KEY);
+
+        return $this->provider->findById($state['impersonator_id'] ?? 0);
+    }
+
+    /**
+     * Unix time at which the current impersonation expires, or null.
+     */
+    public function impersonationExpiresAt(): ?int
+    {
+        if (! $this->isImpersonating()) {
+            return null;
+        }
+
+        $state = session(self::IMPERSONATION_KEY);
+
+        return (int) ($state['started_at'] ?? 0) + ImpersonationPolicy::config()['maxDuration'];
+    }
+
+    /**
+     * Applied on every request of an impersonation: the administrator must
+     * still exist, not be banned and hold the permission (else the whole
+     * session ends); expiry or a disabled feature returns to the administrator.
+     */
+    protected function enforceImpersonationLimits(): void
+    {
+        $state        = (array) session(self::IMPERSONATION_KEY);
+        $config       = ImpersonationPolicy::config();
+        $impersonator = $this->provider->findById($state['impersonator_id'] ?? 0);
+
+        if (
+            ! $impersonator instanceof User
+            || $impersonator->isBanned()
+            || ! $this->createImpersonationPolicy()->mayImpersonate($impersonator)
+        ) {
+            $this->endImpersonatedSession($state);
+
+            return;
+        }
+
+        if (! $config['enabled']) {
+            $this->stopImpersonating('disabled');
+
+            return;
+        }
+
+        if (time() - (int) ($state['started_at'] ?? 0) >= $config['maxDuration']) {
+            $this->stopImpersonating('expired');
+        }
+    }
+
+    /**
+     * Signs the whole session out (administrator revoked mid-impersonation).
+     *
+     * @param array<string, mixed> $state
+     */
+    protected function endImpersonatedSession(array $state): void
+    {
+        $this->recordImpersonationStopped($state, 'revoked');
+
+        if ($this->tracksDeviceSessions()) {
+            $this->deviceRecorder->terminateCurrentSession();
+        }
+
+        /** @var \CodeIgniter\Session\Session $session */
+        $session = session();
+
+        foreach (array_keys((array) $session->get()) as $key) {
+            $session->remove($key);
+        }
+
+        $session->regenerate(true);
+
+        $this->user      = null;
+        $this->userState = AuthenticationState::ANONYMOUS;
+    }
+
+    /**
+     * @param array<string, mixed> $state
+     */
+    protected function recordImpersonationStopped(array $state, string $reason): void
+    {
+        $impersonatorId = $state['impersonator_id'] ?? null;
+        $targetId       = $state['target_id'] ?? null;
+
+        service('auditLogger')->record(
+            AuditLogger::EVENT_IMPERSONATION_STOPPED,
+            $targetId === null ? null : (int) $targetId,
+            ['reason' => $reason],
+            $impersonatorId === null ? null : (int) $impersonatorId,
+        );
+
+        Events::trigger('impersonation-stopped', $impersonatorId, $targetId, $reason);
+    }
+
+    /**
+     * A step-up proof (auth/confirm-password) bound to $user within
+     * AuthSecurity::$passwordConfirmationLifetime.
+     */
+    protected function hasFreshConfirmation(User $user): bool
+    {
+        $confirmedAt = (int) session('password_confirmed_at');
+        $lifetime    = (int) (setting('AuthSecurity.passwordConfirmationLifetime') ?? 0);
+
+        return (string) session('auth_step_up_user') === (string) $user->id
+            && $confirmedAt > 0
+            && $confirmedAt <= time()
+            && $lifetime > 0
+            && time() - $confirmedAt <= $lifetime;
+    }
+
+    /**
+     * New session id (and CSRF hash) on every identity switch; the device
+     * session row follows the new id.
+     */
+    protected function regenerateImpersonationSession(): void
+    {
+        $previousId = session_id();
+
+        session()->regenerate(true);
+
+        if (ENVIRONMENT !== 'testing') {
+            Services::security()->generateHash();
+        }
+
+        if ($this->tracksDeviceSessions() && is_string($previousId) && $previousId !== '') {
+            $this->deviceRecorder->rekeySession($previousId);
+        }
     }
 
     /**

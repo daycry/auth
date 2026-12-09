@@ -617,4 +617,28 @@ class AuthSecurity extends BaseConfig
         'expectedHostname' => null,
         'verifyUrl'        => null,
     ];
+
+    /**
+     * --------------------------------------------------------------------
+     * Administrator impersonation ("login as")
+     * --------------------------------------------------------------------
+     * Off by default. See docs/26-impersonation.md.
+     *
+     * - enabled                   Master switch (the stop route is only registered when true).
+     * - permission                RBAC permission an administrator needs.
+     * - protectedGroups           Members of these groups can never be impersonated
+     *                             (nor can holders of `permission`).
+     * - maxDuration               Seconds before the impersonation ends automatically (min. 60).
+     * - requireRecentConfirmation Require a step-up proof (auth/confirm-password) bound to the
+     *                             administrator within $passwordConfirmationLifetime.
+     *
+     * @var array<string, mixed>
+     */
+    public array $impersonation = [
+        'enabled'                   => false,
+        'permission'                => 'users.impersonate',
+        'protectedGroups'           => ['superadmin'],
+        'maxDuration'               => 3600,
+        'requireRecentConfirmation' => true,
+    ];
 }

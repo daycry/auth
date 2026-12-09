@@ -47,7 +47,7 @@ class ConsentFilter implements FilterInterface
         $session = auth('session')->getAuthenticator();
         $user    = $session->loggedIn() ? $session->getUser() : null;
 
-        if ($user === null || $this->isExempt($request)) {
+        if ($user === null || $session->isImpersonating() || $this->isExempt($request)) {
             return null;
         }
 

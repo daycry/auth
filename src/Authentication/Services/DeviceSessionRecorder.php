@@ -104,6 +104,32 @@ class DeviceSessionRecorder
     }
 
     /**
+     * Moves the device session row of $previousSessionId to the current PHP
+     * session id (after a session id regeneration that keeps the same
+     * signed-in person, e.g. administrator impersonation).
+     */
+    public function rekeySession(string $previousSessionId): void
+    {
+        $sessionId = session_id();
+
+        if ($previousSessionId === '' || $sessionId === '' || $sessionId === false || $sessionId === $previousSessionId) {
+            return;
+        }
+
+        try {
+            /** @var DeviceSessionModel $deviceSessionModel */
+            $deviceSessionModel = model(DeviceSessionModel::class);
+            $deviceSessionModel->builder()
+                ->where('session_id', $previousSessionId)
+                ->update(['session_id' => $sessionId]);
+        } catch (Throwable $e) {
+            log_message('error', 'DeviceSessionRecorder::rekeySession failed: {message}', [
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
      * Terminates the current device session.
      */
     public function terminateCurrentSession(): void

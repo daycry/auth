@@ -136,7 +136,15 @@ class ConsentController extends BaseAuthController
      */
     protected function isImpersonatingSession(): bool
     {
-        return false;
+        return $this->getSessionAuthenticator()->isImpersonating();
+    }
+
+    /**
+     * An administrator never accepts or withdraws documents for the user.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return $method === 'update';
     }
 
     protected function notFound(): ResponseInterface

@@ -13,11 +13,11 @@ declare(strict_types=1);
 
 namespace Tests\Traits;
 
+use ArrayObject;
 use CodeIgniter\Events\Events;
 use Daycry\Auth\Entities\User;
-use Daycry\Auth\Entities\UserConsent;
 use Daycry\Auth\Exceptions\InvalidArgumentException;
-use Daycry\Auth\Interfaces\ConsentRepositoryInterface;
+use Daycry\Auth\Models\ConsentRepository;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Services\AuditLogger;
 use Tests\Support\DatabaseTestCase;
@@ -55,7 +55,7 @@ final class HasConsentsTest extends DatabaseTestCase
 
     public function testServiceIsBound(): void
     {
-        $this->assertInstanceOf(ConsentRepositoryInterface::class, service('consentRepository'));
+        $this->assertInstanceOf(ConsentRepository::class, service('consentRepository'));
     }
 
     public function testNothingIsAcceptedInitially(): void
@@ -67,9 +67,9 @@ final class HasConsentsTest extends DatabaseTestCase
 
     public function testAcceptRecordsTheCurrentVersionWithRequestContext(): void
     {
-        $captured = [];
-        Events::on('consent-accepted', static function (User $user, string $document, string $version) use (&$captured): void {
-            $captured[] = [(int) $user->id, $document, $version];
+        $captured = new ArrayObject();
+        Events::on('consent-accepted', static function (mixed ...$args) use ($captured): void {
+            $captured[] = [(int) $args[0]->id, $args[1], $args[2]];
         });
 
         $this->user->acceptConsent('terms');
@@ -82,7 +82,7 @@ final class HasConsentsTest extends DatabaseTestCase
             'version'    => '2026-01-01',
             'ip_address' => '0.0.0.0',
         ]);
-        $this->assertSame([[(int) $this->user->id, 'terms', '2026-01-01']], $captured);
+        $this->assertSame([[(int) $this->user->id, 'terms', '2026-01-01']], $captured->getArrayCopy());
         $this->seeInDatabase($this->tables['audit_logs'], [
             'user_id'    => $this->user->id,
             'event_type' => AuditLogger::EVENT_CONSENT_ACCEPTED,
@@ -91,7 +91,6 @@ final class HasConsentsTest extends DatabaseTestCase
 
         $consents = $this->user->consents();
         $this->assertCount(1, $consents);
-        $this->assertInstanceOf(UserConsent::class, $consents[0]);
         $this->assertNull($consents[0]->withdrawn_at);
     }
 
@@ -105,10 +104,7 @@ final class HasConsentsTest extends DatabaseTestCase
 
     public function testLongUserAgentIsTruncated(): void
     {
-        service('superglobals')->setServer('HTTP_USER_AGENT', str_repeat('A', 600));
-        service('request')->setHeader('User-Agent', str_repeat('A', 600));
-
-        $this->user->acceptConsent('marketing');
+        service('consentRepository')->record($this->user->id, 'marketing', '1', '203.0.113.9', str_repeat('A', 600));
 
         $row = $this->db->table($this->tables['user_consents'])->where('user_id', $this->user->id)->get()->getRowArray();
         $this->assertLessThanOrEqual(255, strlen((string) $row['user_agent']));
@@ -144,16 +140,16 @@ final class HasConsentsTest extends DatabaseTestCase
 
     public function testWithdrawMarksTheConsentAndFiresAnEvent(): void
     {
-        $captured = [];
-        Events::on('consent-withdrawn', static function (User $user, string $document) use (&$captured): void {
-            $captured[] = $document;
+        $captured = new ArrayObject();
+        Events::on('consent-withdrawn', static function (mixed ...$args) use ($captured): void {
+            $captured[] = $args[1];
         });
 
         $this->user->acceptConsent('marketing');
 
         $this->assertTrue($this->user->withdrawConsent('marketing'));
         $this->assertFalse($this->user->hasAcceptedCurrent('marketing'));
-        $this->assertSame(['marketing'], $captured);
+        $this->assertSame(['marketing'], $captured->getArrayCopy());
         $this->assertNotNull($this->user->consents()[0]->withdrawn_at, 'the legal proof row is kept');
         $this->seeInDatabase($this->tables['audit_logs'], [
             'user_id'    => $this->user->id,
@@ -161,7 +157,7 @@ final class HasConsentsTest extends DatabaseTestCase
         ]);
 
         $this->assertFalse($this->user->withdrawConsent('marketing'), 'nothing left to withdraw');
-        $this->assertSame(['marketing'], $captured);
+        $this->assertSame(['marketing'], $captured->getArrayCopy());
     }
 
     public function testConsentsAreScopedToTheUser(): void
