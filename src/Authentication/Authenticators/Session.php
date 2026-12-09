@@ -38,6 +38,7 @@ use Daycry\Auth\Exceptions\InvalidArgumentException;
 use Daycry\Auth\Exceptions\SecurityException;
 use Daycry\Auth\Interfaces\ActionInterface;
 use Daycry\Auth\Interfaces\AuthenticatorInterface;
+use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Models\LoginModel;
 use Daycry\Auth\Models\RememberModel;
@@ -235,6 +236,12 @@ class Session extends Base implements AuthenticatorInterface
         // Find the existing user
         $user = $this->provider->findByCredentials($credentials);
 
+        // LDAP / Active Directory accounts are verified by the directory.
+        $ldapResult = $this->checkLdapCredentials($credentials, (string) $givenPassword, $user);
+        if ($ldapResult instanceof Result) {
+            return $ldapResult;
+        }
+
         if ($user === null) {
             return new Result([
                 'success' => false,
@@ -278,6 +285,52 @@ class Session extends Base implements AuthenticatorInterface
         return new Result([
             'success'   => true,
             'extraInfo' => $user,
+        ]);
+    }
+
+    /**
+     * LDAP credential source (`service('ldapAuthenticator')`, see
+     * docs/23-ldap.md). Returns null when the directory is not responsible for
+     * these credentials (LDAP disabled, or an unlinked local account while
+     * `AuthLdap::$fallbackToLocal`), so the local password check runs.
+     * Otherwise returns the final Result: lockout is enforced and failures are
+     * counted for an existing account, and a success carries the local user.
+     *
+     * @param array<string, mixed> $credentials Identifier fields (password removed)
+     */
+    protected function checkLdapCredentials(array $credentials, string $password, ?User $user): ?Result
+    {
+        /** @var LdapAuthenticatorInterface $ldap */
+        $ldap = service('ldapAuthenticator');
+
+        if (! $ldap->isEnabled() || ! $ldap->handles($credentials, $user)) {
+            return null;
+        }
+
+        if ($user instanceof User && ($locked = $this->lockoutManager->isLockedOut($user)) !== null) {
+            return $locked;
+        }
+
+        $resolved = $ldap->authenticate($credentials, $password, $user);
+
+        if (! $resolved instanceof User) {
+            if ($user instanceof User) {
+                $this->lockoutManager->recordFailedAttempt($user);
+            }
+
+            return new Result([
+                'success' => false,
+                'reason'  => lang('Auth.badAttempt'),
+            ]);
+        }
+
+        if ($user === null && ($locked = $this->lockoutManager->isLockedOut($resolved)) !== null) {
+            return $locked;
+        }
+
+        return new Result([
+            'success'   => true,
+            'extraInfo' => $resolved,
         ]);
     }
 

@@ -17,7 +17,9 @@ use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Daycry\Auth\Authentication\Authenticators\Session;
+use Daycry\Auth\Entities\User;
 use Daycry\Auth\Interfaces\AuthController;
+use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
 use Daycry\Auth\Models\LoginModel;
 use Daycry\Auth\Result;
 use Daycry\Auth\Traits\BaseControllerTrait;
@@ -144,6 +146,22 @@ abstract class BaseAuthController extends BaseController implements AuthControll
     protected function getSessionAuthenticator(): Session
     {
         return auth('session')->getAuthenticator();
+    }
+
+    /**
+     * Whether $user's password lives in an LDAP directory (LDAP enabled and
+     * the account linked to it): local password changes are refused.
+     */
+    protected function passwordManagedByDirectory(?User $user): bool
+    {
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        /** @var LdapAuthenticatorInterface $ldap */
+        $ldap = service('ldapAuthenticator');
+
+        return $ldap->isEnabled() && $ldap->isLdapManaged($user);
     }
 
     /**

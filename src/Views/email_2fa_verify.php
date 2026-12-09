@@ -24,6 +24,15 @@
                         inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" required>
                 </div>
 
+                <?php if (\Daycry\Auth\Authentication\Actions\AbstractAction::trustedDeviceOffered('email_2fa')) : ?>
+                    <div class="form-check small mb-3">
+                        <input class="form-check-input" type="checkbox" id="trust_device" name="trust_device" value="1">
+                        <label class="form-check-label" for="trust_device">
+                            <?= esc(lang('AuthFactors.trustThisDevice', [\Daycry\Auth\Authentication\Actions\AbstractAction::trustedDeviceDays()])) ?>
+                        </label>
+                    </div>
+                <?php endif ?>
+
                 <div class="d-grid col-8 mx-auto m-3">
                     <button type="submit" class="btn btn-primary btn-block"><?= lang('Auth.confirm') ?></button>
                 </div>

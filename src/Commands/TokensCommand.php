@@ -48,7 +48,7 @@ class TokensCommand extends BaseCommand
      * @var string
      */
     protected $usage = <<<'EOL'
-        auth:tokens revoke -e <email> [--type=access_token|jwt_refresh|all]
+        auth:tokens revoke -e <email> [--type=access_token|jwt_refresh|hmac|all]
         EOL;
 
     /**
@@ -68,7 +68,7 @@ class TokensCommand extends BaseCommand
     protected $options = [
         '-e'     => 'Target user email.',
         '-i'     => 'Target user id (alternative to -e).',
-        '--type' => 'Token type to revoke: access_token | jwt_refresh | all (default: all).',
+        '--type' => 'Token type to revoke: access_token | jwt_refresh | hmac | all (default: all).',
     ];
 
     public function run(array $params): int
@@ -83,8 +83,8 @@ class TokensCommand extends BaseCommand
 
         $type = (string) ($params['type'] ?? 'all');
 
-        if (! in_array($type, ['all', 'access_token', 'jwt_refresh'], true)) {
-            $this->error('Unknown --type. Use: access_token | jwt_refresh | all.');
+        if (! in_array($type, ['all', 'access_token', 'jwt_refresh', 'hmac'], true)) {
+            $this->error('Unknown --type. Use: access_token | jwt_refresh | hmac | all.');
 
             return 1;
         }
@@ -107,6 +107,11 @@ class TokensCommand extends BaseCommand
                 // the access-token branch above.
                 service('jwtTokenRepository')->softRevokeAllRefreshTokens((int) $user->id, 'cli');
                 $this->write('Revoked all JWT refresh tokens for user ' . $user->id, 'green');
+            }
+
+            if ($type === 'all' || $type === 'hmac') {
+                service('hmacTokenRepository')->softRevokeAllHmacTokens($user);
+                $this->write('Revoked all HMAC keys for user ' . $user->id, 'green');
             }
         } catch (Throwable $e) {
             $this->error('Token revocation failed: ' . $e->getMessage());

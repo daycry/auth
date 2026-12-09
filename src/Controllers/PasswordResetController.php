@@ -76,6 +76,14 @@ class PasswordResetController extends BaseAuthController
         $email = $this->authInput('email');
         $user  = $this->provider->findByCredentials(['email' => $email]);
 
+        // Directory-managed passwords cannot be reset here; answer with the
+        // same neutral message so the account type is not revealed.
+        if ($user !== null && $this->passwordManagedByDirectory($user)) {
+            $this->recordLoginAttempt(IdentityType::RESET_PASSWORD->value, $email, false, $user->id);
+
+            return $this->handleSuccess(url_to('password-reset-message'));
+        }
+
         if ($user !== null) {
             $sender = service('tokenEmailSender');
 
@@ -177,6 +185,12 @@ class PasswordResetController extends BaseAuthController
 
         if ($user === null) {
             return $this->handleFailure(route_to('password-reset-request'), lang('Auth.passwordResetTokenInvalid'), true, 401);
+        }
+
+        if ($this->passwordManagedByDirectory($user)) {
+            $identityModel->delete($identity->id);
+
+            return $this->handleFailure(route_to('password-reset-request'), lang('AuthFactors.ldapPasswordManaged'), true, 403);
         }
 
         $password = (string) $this->authInput('password');

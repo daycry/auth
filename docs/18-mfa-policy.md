@@ -21,8 +21,9 @@ deployments; it is never restarted by logging out, changing browser or clearing
 cookies. With no grace, existing accounts must enroll before accessing
 protected application routes.
 
-The policy requires a confirmed TOTP secret or an active passkey while WebAuthn
-is enabled. A password alone cannot satisfy it. Merely owning a factor is also
+The policy requires a confirmed TOTP secret, an active passkey while WebAuthn
+is enabled, or a verified phone while [SMS 2FA](22-sms-2fa.md) is enabled
+(a NIST "restricted" authenticator). A password alone cannot satisfy it. Merely owning a factor is also
 insufficient: the current session needs a successful factor verification. A
 new login and remember-me restoration do not inherit another login's proof.
 Trusted-device shortcuts do not replace the factor proof required by this

@@ -59,6 +59,7 @@ class Webauthn2FA extends AbstractAction
                 : ($credential !== '' && service('webAuthnManager')->finishTwoFactor($user, $credential)),
             'webauthn_2fa_verify',
             'Auth.webauthnVerificationFailed',
+            fn (User $user) => $this->trustDeviceIfRequested($request, $user),
         );
     }
 
@@ -68,6 +69,11 @@ class Webauthn2FA extends AbstractAction
         $identityModel->deleteIdentitiesByType($user, $this->type);
 
         if (! $user->hasWebAuthnCredentials()) {
+            return '';
+        }
+
+        // Trusted device (when 'webauthn' is in AuthSecurity::$trustedDeviceActions).
+        if ($this->isTrustedDevice($user)) {
             return '';
         }
 

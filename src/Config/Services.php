@@ -23,12 +23,17 @@ use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
+use Daycry\Auth\Interfaces\HmacTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\JwksProviderInterface;
 use Daycry\Auth\Interfaces\JwtTokenRepositoryInterface;
+use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
+use Daycry\Auth\Interfaces\LdapConnectionInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
+use Daycry\Auth\Interfaces\SmsSenderInterface;
+use Daycry\Auth\Interfaces\SmsTwoFactorInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
@@ -36,20 +41,25 @@ use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
+use Daycry\Auth\Libraries\Ldap\ExtLdapConnection;
 use Daycry\Auth\Libraries\Logger;
+use Daycry\Auth\Libraries\NullSmsSender;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
 use Daycry\Auth\Models\AccessTokenRepository;
+use Daycry\Auth\Models\HmacTokenRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
 use Daycry\Auth\Services\AuditLogger;
+use Daycry\Auth\Services\LdapAuthenticator;
 use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\PasswordChangeRecorder;
+use Daycry\Auth\Services\SmsTwoFactor;
 use Daycry\Auth\Services\UserAnonymizer;
 use Daycry\Auth\Services\UserDataExporter;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -96,6 +106,74 @@ class Services extends BaseService
         }
 
         return new HttpJwksProvider();
+    }
+
+    // --- Factors & credential sources (HMAC keys, SMS 2FA, LDAP) ---------
+
+    /**
+     * HMAC-SHA256 request-signing keys (the `hmac` authenticator).
+     */
+    public static function hmacTokenRepository(bool $getShared = true): HmacTokenRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('hmacTokenRepository');
+        }
+
+        /** @var UserIdentityModel $identityModel */
+        $identityModel = model(UserIdentityModel::class);
+
+        return new HmacTokenRepository($identityModel);
+    }
+
+    /**
+     * SMS transport. The default refuses to send: bind your provider.
+     */
+    public static function smsSender(bool $getShared = true): SmsSenderInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('smsSender');
+        }
+
+        return new NullSmsSender();
+    }
+
+    /**
+     * SMS two-factor authentication: phone enrolment and one-time codes.
+     */
+    public static function smsTwoFactor(bool $getShared = true): SmsTwoFactorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('smsTwoFactor');
+        }
+
+        return new SmsTwoFactor();
+    }
+
+    /**
+     * Low-level LDAP connection (ext-ldap). Replace to use another client.
+     */
+    public static function ldapConnection(bool $getShared = true): LdapConnectionInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ldapConnection');
+        }
+
+        /** @var AuthLdap $config */
+        $config = config('AuthLdap');
+
+        return new ExtLdapConnection($config);
+    }
+
+    /**
+     * LDAP / Active Directory password source of the session authenticator.
+     */
+    public static function ldapAuthenticator(bool $getShared = true): LdapAuthenticatorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ldapAuthenticator');
+        }
+
+        return new LdapAuthenticator();
     }
 
     /**

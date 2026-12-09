@@ -19,6 +19,7 @@ use Daycry\Auth\Authentication\Actions\EmailActivator;
 use Daycry\Auth\Authentication\Actions\Totp2FA;
 use Daycry\Auth\Authentication\Actions\Webauthn2FA;
 use Daycry\Auth\Authentication\Authenticators\AccessToken;
+use Daycry\Auth\Authentication\Authenticators\HmacSha256;
 use Daycry\Auth\Authentication\Authenticators\JWT;
 use Daycry\Auth\Authentication\Authenticators\Session;
 use Daycry\Auth\Authentication\JWT\Adapters\DaycryJWTAdapter;
@@ -97,6 +98,7 @@ class Auth extends BaseConfig
         'access_token' => AccessToken::class,
         'session'      => Session::class,
         'jwt'          => JWT::class,
+        'hmac'         => HmacSha256::class, // HMAC-SHA256 request signing (opt-in: add to a filter/chain)
     ];
 
     /**
@@ -138,6 +140,7 @@ class Auth extends BaseConfig
     public array $authenticatorHeader = [
         'access_token' => 'X-API-KEY',
         'jwt'          => 'Authorization',
+        'hmac'         => 'Authorization',
     ];
 
     /**
@@ -391,6 +394,10 @@ class Auth extends BaseConfig
         // WebAuthn / passkeys
         'webauthn_setup'      => '\Daycry\Auth\Views\webauthn_setup',
         'webauthn_2fa_verify' => '\Daycry\Auth\Views\webauthn_2fa_verify',
+        // SMS two-factor authentication (AuthSecurity::$smsTwoFactorEnabled)
+        'action_sms_2fa'        => '\Daycry\Auth\Views\sms_2fa_show',
+        'action_sms_2fa_verify' => '\Daycry\Auth\Views\sms_2fa_verify',
+        'security_sms'          => '\Daycry\Auth\Views\security\sms_phone',
     ];
 
     /**
@@ -636,6 +643,14 @@ class Auth extends BaseConfig
             ['post', 'webauthn/login/verify', 'WebAuthnController::loginVerify', 'webauthn-login-verify'],
             ['post', 'webauthn/2fa/options', 'WebAuthnController::twoFactorOptions', 'webauthn-2fa-options'],
             ['post', 'webauthn/credentials/(:segment)/delete', 'WebAuthnController::deleteCredential/$1', 'webauthn-credential-delete'],
+        ],
+        // SMS 2FA phone enrolment — registered only when AuthSecurity::$smsTwoFactorEnabled is true.
+        'sms' => [
+            ['get', 'account/security/phone', 'UserSecurityController::smsPhoneView', 'security-sms', 'auth:session'],
+            ['post', 'account/security/phone', 'UserSecurityController::smsPhoneAdd', 'security-sms-add', 'auth:session'],
+            ['post', 'account/security/phone/verify', 'UserSecurityController::smsPhoneVerify', 'security-sms-verify', 'auth:session'],
+            ['post', 'account/security/phone/resend', 'UserSecurityController::smsPhoneResend', 'security-sms-resend', 'auth:session'],
+            ['post', 'account/security/phone/remove', 'UserSecurityController::smsPhoneRemove', 'security-sms-remove', 'auth:session'],
         ],
     ];
 

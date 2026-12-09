@@ -28,7 +28,8 @@
         "web-auth/webauthn-lib": "^5.3"
     },
     "suggest": {
-        "daycry/jobs": "Schedule maintenance commands such as `php spark auth:purge` from within CodeIgniter instead of a system cron"
+        "daycry/jobs": "Schedule maintenance commands such as `php spark auth:purge` from within CodeIgniter instead of a system cron",
+        "ext-ldap": "Required for LDAP / Active Directory sign-in (Config\\AuthLdap)"
     },
     "require-dev":
     {

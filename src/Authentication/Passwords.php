@@ -16,6 +16,7 @@ namespace Daycry\Auth\Authentication;
 use Daycry\Auth\Config\AuthSecurity;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\AuthenticationException;
+use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\PasswordValidatorInterface;
 use Daycry\Auth\Result;
 
@@ -117,6 +118,19 @@ class Passwords
             ]);
         }
 
+        // NIST SP 800-63B-4: a password that is the only authenticator needs
+        // the longer, opt-in minimum (checked first so the message explains
+        // why a password that satisfies the base minimum is still too short).
+        $singleFactorMinimum = $this->singleFactorMinimumFor($user);
+
+        if ($singleFactorMinimum > 0 && mb_strlen($password, 'UTF-8') < $singleFactorMinimum) {
+            return new Result([
+                'success'   => false,
+                'reason'    => lang('AuthFactors.errorPasswordLengthSingleFactor', [$singleFactorMinimum]),
+                'extraInfo' => lang('Auth.suggestPasswordLength'),
+            ]);
+        }
+
         foreach ($this->config->passwordValidators as $className) {
             /** @var PasswordValidatorInterface $class */
             $class = new $className($this->config);
@@ -130,6 +144,52 @@ class Passwords
         return new Result([
             'success' => true,
         ]);
+    }
+
+    /**
+     * The minimum password length that applies to $user (null = an account
+     * that does not exist yet): the single-factor minimum when that profile
+     * is enabled and applies, otherwise `$minimumPasswordLength`.
+     */
+    public function minimumLengthFor(?User $user): int
+    {
+        return max($this->config->minimumPasswordLength, $this->singleFactorMinimumFor($user));
+    }
+
+    /**
+     * Returns `AuthSecurity::$minimumPasswordLengthSingleFactor` when the
+     * profile is enabled, longer than the base minimum and $user is protected
+     * by the password alone; 0 otherwise.
+     */
+    protected function singleFactorMinimumFor(?User $user): int
+    {
+        $minimum = (int) (setting('AuthSecurity.minimumPasswordLengthSingleFactor') ?? 0);
+
+        if ($minimum <= $this->config->minimumPasswordLength) {
+            return 0;
+        }
+
+        return $this->isSingleFactorAccount($user) ? $minimum : 0;
+    }
+
+    /**
+     * Whether the password is (or will be) the account's only authenticator:
+     * no confirmed second factor is enrolled and mandatory MFA does not apply.
+     * An account that has not been saved yet (a registration) has no factor.
+     *
+     * Factor detection delegates to `service('mfaPolicy')`, so a replaced
+     * policy also decides what counts as a second factor here.
+     */
+    protected function isSingleFactorAccount(?User $user): bool
+    {
+        if (! $user instanceof User || $user->id === null) {
+            return true;
+        }
+
+        /** @var MfaPolicyInterface $policy */
+        $policy = service('mfaPolicy');
+
+        return ! $policy->hasFactor($user) && ! $policy->requires($user);
     }
 
     /**

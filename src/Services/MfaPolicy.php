@@ -47,7 +47,8 @@ class MfaPolicy implements MfaPolicyInterface
     public function hasFactor(User $user): bool
     {
         return $user->hasTotpEnabled()
-            || ((bool) (setting('AuthSecurity.webauthnEnabled') ?? false) && $user->hasWebAuthnCredentials());
+            || ((bool) (setting('AuthSecurity.webauthnEnabled') ?? false) && $user->hasWebAuthnCredentials())
+            || $user->hasSmsTwoFactor();
     }
 
     /**

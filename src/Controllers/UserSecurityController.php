@@ -21,6 +21,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Authentication\Authenticators\Session;
 use Daycry\Auth\Authentication\Passwords;
+use Daycry\Auth\Controllers\Concerns\ManagesSmsPhone;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Enums\IdentityType;
@@ -80,6 +81,8 @@ use Throwable;
  */
 class UserSecurityController extends BaseAuthController
 {
+    use ManagesSmsPhone;
+
     protected function getValidationRules(): array
     {
         return [];
@@ -485,6 +488,10 @@ class UserSecurityController extends BaseAuthController
 
         /** @var Passwords $passwords */
         $passwords = service('passwords');
+
+        if ($this->passwordManagedByDirectory($user)) {
+            return redirect()->back()->with('error', lang('AuthFactors.ldapPasswordManaged'));
+        }
 
         if (! $hasPassword && (string) $user->email === '') {
             return redirect()->back()->with('error', lang('Auth.changePasswordNeedsEmail'));

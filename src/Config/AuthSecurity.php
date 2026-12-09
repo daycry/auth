@@ -65,6 +65,24 @@ class AuthSecurity extends BaseConfig
 
     /**
      * --------------------------------------------------------------------
+     * Minimum Password Length for Single-Factor Accounts
+     * --------------------------------------------------------------------
+     * NIST SP 800-63B-4 §3.1.1.2 asks for at least 15 characters when the
+     * password is the *only* authenticator, and accepts 8 when it is part of
+     * a multi-factor login. When this value is > 0, creating or changing a
+     * password (register, reset, force-reset, self-service change/set, CLI)
+     * requires at least this many characters unless the account has a
+     * confirmed second factor (confirmed TOTP, an active passkey while
+     * WebAuthn is enabled, a verified SMS phone while SMS 2FA is enabled) or
+     * mandatory MFA applies to it. New registrations have no factor yet, so
+     * the longer minimum applies to them.
+     *
+     * 0 = off (only $minimumPasswordLength applies). NIST profile: 15.
+     */
+    public int $minimumPasswordLengthSingleFactor = 0;
+
+    /**
+     * --------------------------------------------------------------------
      * Password Check Helpers
      * --------------------------------------------------------------------
      * The PasswordValidator class runs the password through all of these
@@ -343,6 +361,20 @@ class AuthSecurity extends BaseConfig
 
     /**
      * --------------------------------------------------------------------
+     * Trusted Device Actions
+     * --------------------------------------------------------------------
+     * The 2FA login actions (by their identity type) that offer the "trust
+     * this device" checkbox and skip their challenge on a trusted device:
+     * 'totp' (Totp2FA), 'email_2fa' (Email2FA), 'webauthn' (Webauthn2FA),
+     * 'sms_2fa' (Sms2FA). Requires device-session tracking. Defaults to TOTP
+     * only, the behaviour of earlier releases.
+     *
+     * @var list<string>
+     */
+    public array $trustedDeviceActions = ['totp'];
+
+    /**
+     * --------------------------------------------------------------------
      * Permission & Group Cache
      * --------------------------------------------------------------------
      * When enabled, user groups and permissions are stored in the CI4
@@ -580,4 +612,60 @@ class AuthSecurity extends BaseConfig
     public bool $webauthnConditionalUi = true;
 
     public bool $webauthnAutoUpgrade = false;
+
+    /**
+     * ////////////////////////////////////////////////////////////////////
+     * HMAC-SHA256 REQUEST SIGNING (authenticator alias `hmac`)
+     * ////////////////////////////////////////////////////////////////////
+     * See docs/21-hmac-authentication.md.
+     */
+
+    /**
+     * Maximum clock skew, in seconds, between `X-Auth-Timestamp` and the
+     * server clock. Nonces are remembered for twice this window.
+     */
+    public int $hmacTimestampTolerance = 300;
+
+    /**
+     * Largest request body (bytes) that is hashed for an HMAC signature;
+     * bigger requests are refused.
+     */
+    public int $hmacMaxBodySize = 1_048_576;
+
+    /**
+     * ////////////////////////////////////////////////////////////////////
+     * SMS TWO-FACTOR AUTHENTICATION
+     * ////////////////////////////////////////////////////////////////////
+     * NIST SP 800-63B treats SMS as a "restricted" authenticator (SIM swap,
+     * number porting, interception): offer it as a fallback to TOTP or
+     * passkeys. Requires an SMS transport bound to service('smsSender').
+     * See docs/22-sms-2fa.md.
+     */
+
+    /**
+     * Master switch. When false the phone routes are not registered, the
+     * Sms2FA action never challenges and phones do not count as a factor.
+     */
+    public bool $smsTwoFactorEnabled = false;
+
+    /**
+     * Lifetime of a texted code, in seconds.
+     */
+    public int $smsCodeLifetime = 300;
+
+    /**
+     * Wrong guesses after which a code is voided.
+     */
+    public int $smsCodeMaxAttempts = 5;
+
+    /**
+     * Minimum seconds between two codes for the same challenge.
+     */
+    public int $smsResendThrottle = 60;
+
+    /**
+     * Maximum codes texted per challenge (login or enrolment) per hour —
+     * limits SMS-pumping cost.
+     */
+    public int $smsMaxSendsPerHour = 5;
 }

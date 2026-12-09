@@ -159,6 +159,9 @@ class Auth
         if (! (bool) (setting('AuthSecurity.webauthnEnabled') ?? false)) {
             $disabledGroups[] = 'webauthn';
         }
+        if (! (bool) (setting('AuthSecurity.smsTwoFactorEnabled') ?? false)) {
+            $disabledGroups[] = 'sms';
+        }
 
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {

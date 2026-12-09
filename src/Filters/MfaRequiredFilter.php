@@ -62,6 +62,11 @@ class MfaRequiredFilter implements FilterInterface
         $names = ['password-confirm-show' => 'GET', 'password-confirm' => 'POST', 'password-confirm-options' => 'POST', 'logout' => 'GET'];
         if ($mayEnroll) {
             $names += ['security' => 'GET', 'totp-setup' => 'GET', 'totp-setup-confirm' => 'POST'];
+
+            // SMS phone enrolment (only routed while SMS 2FA is enabled).
+            if ((bool) (setting('AuthSecurity.smsTwoFactorEnabled') ?? false)) {
+                $names += ['security-sms' => 'GET', 'security-sms-add' => 'POST', 'security-sms-verify' => 'POST', 'security-sms-resend' => 'POST'];
+            }
         }
 
         foreach ($names as $name => $method) {

@@ -67,7 +67,12 @@ class ForcePasswordResetController extends BaseAuthController
             return $this->handleValidationError($formUrl);
         }
 
-        $user            = auth()->user();
+        $user = auth()->user();
+
+        if ($this->passwordManagedByDirectory($user)) {
+            return $this->handleFailure($formUrl, lang('AuthFactors.ldapPasswordManaged'), true, 403);
+        }
+
         $currentPassword = $this->authInput('current_password');
         $newPassword     = $this->authInput('new_password');
 

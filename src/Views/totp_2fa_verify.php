@@ -25,11 +25,11 @@
                         minlength="6" maxlength="20" required autofocus>
                 </div>
 
-                <?php if ((int) (setting('AuthSecurity.trustedDeviceLifetime') ?? 0) > 0) : ?>
+                <?php if (\Daycry\Auth\Authentication\Actions\AbstractAction::trustedDeviceOffered('totp')) : ?>
                     <div class="form-check small mb-3">
                         <input class="form-check-input" type="checkbox" id="trust_device" name="trust_device" value="1">
                         <label class="form-check-label" for="trust_device">
-                            <?= esc(lang('Auth.trustThisDevice')) ?: 'Trust this device for 30 days' ?>
+                            <?= esc(lang('AuthFactors.trustThisDevice', [\Daycry\Auth\Authentication\Actions\AbstractAction::trustedDeviceDays()])) ?>
                         </label>
                     </div>
                 <?php endif ?>
