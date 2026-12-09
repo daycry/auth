@@ -25,6 +25,8 @@ These services are shared, and the library resolves them through `service()`. Ov
 | `oauthTokenRepository` | `Models\OAuthTokenRepository` | OAuth identity storage (used by `OauthManager`) |
 | `groupPermissionRepository` | `Authorization\GroupPermissionRepository` | RBAC pivot persistence |
 | `webAuthnManager`, `webAuthnCredentialRepository`, ... | see [WebAuthn](15-webauthn.md) | Passkey ceremonies and storage |
+| `captchaVerifier` | `Libraries\Captcha\HttpCaptchaVerifier` | Another CAPTCHA provider, metrics (see [CAPTCHA](24-captcha.md)) |
+| `consentRepository` | `Models\ConsentRepository` | Consent history storage (see [Consent](25-consent.md)) |
 
 ```php
 // app/Config/Services.php
@@ -82,6 +84,9 @@ Every event, with its arguments, is listed in [Logging → Available Events](07-
 | `two-factor-verified` / `two-factor-failed` | `User $user`, `string $type` (`totp`, `webauthn`) |
 | `access-token-created` | `User $user`, `AccessToken $token` (a copy without `raw_token`) |
 | `access-token-revoked` | `User $user`, `?AccessToken $token` (null when all tokens were revoked) |
+| `captcha-failed` | `string $form`, `string $reason` (a `CaptchaVerifierInterface` constant) |
+| `consent-accepted` / `consent-withdrawn` | `User $user`, `string $document` (+ `string $version` for `consent-accepted`) |
+| `impersonation-started` / `impersonation-stopped` | `int\|string $impersonatorId`, `int\|string $targetId` (+ `string $reason` for `impersonation-stopped`) |
 
 ---
 

@@ -53,6 +53,9 @@
                         </div>
                     <?php endif; ?>
 
+                    <?php helper('captcha') ?>
+                    <?= captcha_widget('login') ?>
+
                     <div class="d-grid col-12 col-md-8 mx-auto m-3">
                         <button type="submit" class="btn btn-primary btn-block"><?= lang('Auth.login') ?></button>
                     </div>

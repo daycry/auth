@@ -16,7 +16,9 @@ namespace Daycry\Auth\Config;
 use Daycry\Auth\Collectors\Auth;
 use Daycry\Auth\Filters\AuthFilter;
 use Daycry\Auth\Filters\BasicAuthFilter;
+use Daycry\Auth\Filters\CaptchaFilter;
 use Daycry\Auth\Filters\ChainAuthFilter;
+use Daycry\Auth\Filters\ConsentFilter;
 use Daycry\Auth\Filters\ForcePasswordResetFilter;
 use Daycry\Auth\Filters\GateFilter;
 use Daycry\Auth\Filters\GroupFilter;
@@ -49,6 +51,8 @@ class Registrar
                 'password-age'     => PasswordAgeFilter::class,
                 'password-confirm' => PasswordConfirmFilter::class,
                 'mfa-required'     => MfaRequiredFilter::class,
+                'captcha'          => CaptchaFilter::class,
+                'consent'          => ConsentFilter::class,
             ],
         ];
     }

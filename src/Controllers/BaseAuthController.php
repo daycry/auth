@@ -33,8 +33,61 @@ use Daycry\Auth\Traits\Viewable;
  */
 abstract class BaseAuthController extends BaseController implements AuthController
 {
-    use BaseControllerTrait;
+    use BaseControllerTrait {
+        _remap as protected dispatchRemap;
+    }
     use Viewable;
+
+    /**
+     * Dispatches the request, refusing the methods listed by
+     * refusedWhileImpersonating() while an administrator impersonates the
+     * signed-in user.
+     *
+     * @param mixed ...$params
+     *
+     * @return mixed
+     */
+    public function _remap(string $method, ...$params)
+    {
+        if ($this->isRoutableMethod($method) && $this->refusedWhileImpersonating($method) && $this->impersonating()) {
+            return $this->impersonationRefusal();
+        }
+
+        return $this->dispatchRemap($method, ...$params);
+    }
+
+    /**
+     * Whether $method must be refused during an impersonation. Override in
+     * controllers exposing credentials or security settings.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether an administrator is impersonating the signed-in user.
+     */
+    protected function impersonating(): bool
+    {
+        return auth()->isImpersonating();
+    }
+
+    /**
+     * Response for an action refused during an impersonation.
+     */
+    protected function impersonationRefusal(): ResponseInterface
+    {
+        $message = lang('AuthCompliance.impersonationActionRefused');
+
+        if ($this->expectsJsonResponse()) {
+            return $this->authJsonResponse(['status' => 'error', 'code' => 'impersonation_forbidden', 'message' => $message], 403);
+        }
+
+        $target = route_to('security') !== false ? url_to('security') : config('Auth')->loginRedirect();
+
+        return redirect()->to($target)->with('error', $message);
+    }
 
     /**
      * Get CSRF token array for forms

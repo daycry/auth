@@ -34,6 +34,9 @@
                     <label for="floatingEmailInput"><?= lang('Auth.email') ?></label>
                 </div>
 
+                <?php helper('captcha') ?>
+                <?= captcha_widget('magic-link') ?>
+
                 <div class="d-grid col-12 col-md-8 mx-auto m-3">
                     <?php if (setting('AuthSecurity.magicLinkEnableLink')): ?>
                         <button type="submit" name="delivery" value="link" class="btn btn-primary btn-block mb-2"><?= lang('Auth.magicLinkSendLink') ?></button>

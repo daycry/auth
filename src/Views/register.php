@@ -51,6 +51,11 @@
                         <label for="floatingPasswordConfirmInput"><?= lang('Auth.passwordConfirm') ?></label>
                     </div>
 
+                    <?= view(setting('Auth.views')['consent-fields'] ?? '\Daycry\Auth\Views\_consent_fields') ?>
+
+                    <?php helper('captcha') ?>
+                    <?= captcha_widget('register') ?>
+
                     <div class="d-grid col-12 col-md-8 mx-auto m-3">
                         <button type="submit" class="btn btn-primary btn-block"><?= lang('Auth.register') ?></button>
                     </div>

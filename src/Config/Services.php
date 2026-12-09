@@ -21,6 +21,8 @@ use Daycry\Auth\Authorization\GroupPermissionRepository;
 use Daycry\Auth\Config\Auth as AuthConfig;
 use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
+use Daycry\Auth\Interfaces\CaptchaVerifierInterface;
+use Daycry\Auth\Interfaces\ConsentRepositoryInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
 use Daycry\Auth\Interfaces\HmacTokenRepositoryInterface;
@@ -39,6 +41,7 @@ use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
+use Daycry\Auth\Libraries\Captcha\HttpCaptchaVerifier;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Ldap\ExtLdapConnection;
@@ -50,8 +53,10 @@ use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
 use Daycry\Auth\Models\AccessTokenRepository;
 use Daycry\Auth\Models\HmacTokenRepository;
+use Daycry\Auth\Models\ConsentRepository;
 use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
+use Daycry\Auth\Models\UserConsentModel;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
@@ -436,6 +441,31 @@ class Services extends BaseService
             self::webAuthnAttestationValidator(),
             self::webAuthnAssertionValidator(),
         );
+    }
+
+    /**
+     * Server-side CAPTCHA verification used by the `captcha` filter. Override
+     * to support another provider or to add caching/metrics.
+     */
+    public static function captchaVerifier(bool $getShared = true): CaptchaVerifierInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('captchaVerifier');
+        }
+
+        return new HttpCaptchaVerifier();
+    }
+
+    /**
+     * Consent / terms acceptance storage (Auth::$consentDocuments).
+     */
+    public static function consentRepository(bool $getShared = true): ConsentRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('consentRepository');
+        }
+
+        return new ConsentRepository(model(UserConsentModel::class));
     }
 
     /**

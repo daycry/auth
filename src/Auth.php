@@ -16,6 +16,8 @@ namespace Daycry\Auth;
 use BadMethodCallException;
 use CodeIgniter\Router\RouteCollection;
 use Daycry\Auth\Authentication\Authentication;
+use Daycry\Auth\Authentication\Authenticators\Session;
+use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
 use Daycry\Auth\Config\Auth as AuthConfig;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
@@ -23,6 +25,8 @@ use Daycry\Auth\Exceptions\AuthenticationException;
 use Daycry\Auth\Interfaces\ActionInterface;
 use Daycry\Auth\Interfaces\AuthenticatorInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Libraries\Captcha\CaptchaSettings;
+use Daycry\Auth\Libraries\Consent\ConsentDocuments;
 
 /**
  * Facade for Authentication
@@ -163,12 +167,24 @@ class Auth
             $disabledGroups[] = 'sms';
         }
 
+        // Same for consent (no documents configured) and impersonation (off).
+        if (! ConsentDocuments::enabled()) {
+            $disabledGroups[] = 'consent';
+        }
+        if (! ImpersonationPolicy::config()['enabled']) {
+            $disabledGroups[] = 'impersonation';
+        }
+
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {
             $routeFilters = is_array($config['routeFilters']) ? array_replace($routeFilters, $config['routeFilters']) : false;
         }
 
-        $routes->group('/', ['namespace' => $namespace], static function (RouteCollection $routes) use ($authRoutes, $config, $disabledGroups, $routeFilters): void {
+        // Group => POST path of each form that must carry a CAPTCHA token
+        // (empty while the CAPTCHA feature is off).
+        $captchaRoutes = CaptchaSettings::protectedRoutes();
+
+        $routes->group('/', ['namespace' => $namespace], static function (RouteCollection $routes) use ($authRoutes, $config, $disabledGroups, $routeFilters, $captchaRoutes): void {
             foreach ($authRoutes as $name => $row) {
                 if (in_array($name, $disabledGroups, true)) {
                     continue;
@@ -189,11 +205,33 @@ class Auth
                             $filters           = (array) ($options['filter'] ?? []);
                             $options['filter'] = array_values(array_unique(array_merge([$params[4]], $filters)));
                         }
+                        // CAPTCHA runs after the throttle and survives a throttle opt-out.
+                        if (isset($captchaRoutes[$name]) && strtolower((string) $params[0]) === 'post' && $params[1] === $captchaRoutes[$name]) {
+                            $filters           = (array) ($options['filter'] ?? []);
+                            $options['filter'] = array_values(array_unique(array_merge($filters, ['captcha:' . $name])));
+                        }
                         $routes->{$params[0]}($params[1], $params[2], $options);
                     }
                 }
             }
         });
+    }
+
+    /**
+     * Whether an administrator is impersonating the signed-in session user.
+     * Safe to call from views and filters whatever the active authenticator.
+     */
+    public function isImpersonating(): bool
+    {
+        if (! array_key_exists('session', $this->config->authenticators)) {
+            return false;
+        }
+
+        $this->ensureAuthentication();
+
+        $session = $this->authenticate->factory('session');
+
+        return $session instanceof Session && $session->isImpersonating();
     }
 
     /**

@@ -668,4 +668,65 @@ class AuthSecurity extends BaseConfig
      * limits SMS-pumping cost.
      */
     public int $smsMaxSendsPerHour = 5;
+
+    /**
+     * --------------------------------------------------------------------
+     * CAPTCHA on public forms
+     * --------------------------------------------------------------------
+     * Off by default. When enabled, Auth::routes() attaches the `captcha`
+     * filter to the POST of every form listed in `forms`, and the bundled
+     * views render the provider widget (see docs/24-captcha.md).
+     *
+     * - enabled          Master switch.
+     * - provider         'turnstile' | 'hcaptcha' | 'recaptcha_v2' | 'recaptcha_v3'.
+     * - siteKey          Public key rendered in the widget.
+     * - secretKey        Server-side secret, never rendered. Keep it out of
+     *                    source control: `authSecurity.captcha.secretKey` in .env.
+     * - minScore         reCAPTCHA v3 only: minimum accepted score (0.0-1.0).
+     * - forms            Subset of 'login', 'register', 'magic-link', 'password-reset'.
+     * - timeout          Seconds for the siteverify call (connect and response).
+     * - failOpen         true accepts the submission when the provider cannot be
+     *                    reached. Default false: outages reject (fail closed).
+     * - expectedHostname null, or a hostname (or list of hostnames) the token
+     *                    must have been solved on.
+     * - verifyUrl        null = provider default; set it to go through a proxy.
+     *
+     * @var array<string, mixed>
+     */
+    public array $captcha = [
+        'enabled'          => false,
+        'provider'         => 'turnstile',
+        'siteKey'          => '',
+        'secretKey'        => '',
+        'minScore'         => 0.5,
+        'forms'            => ['login', 'register', 'magic-link', 'password-reset'],
+        'timeout'          => 3.0,
+        'failOpen'         => false,
+        'expectedHostname' => null,
+        'verifyUrl'        => null,
+    ];
+
+    /**
+     * --------------------------------------------------------------------
+     * Administrator impersonation ("login as")
+     * --------------------------------------------------------------------
+     * Off by default. See docs/26-impersonation.md.
+     *
+     * - enabled                   Master switch (the stop route is only registered when true).
+     * - permission                RBAC permission an administrator needs.
+     * - protectedGroups           Members of these groups can never be impersonated
+     *                             (nor can holders of `permission`).
+     * - maxDuration               Seconds before the impersonation ends automatically (min. 60).
+     * - requireRecentConfirmation Require a step-up proof (auth/confirm-password) bound to the
+     *                             administrator within $passwordConfirmationLifetime.
+     *
+     * @var array<string, mixed>
+     */
+    public array $impersonation = [
+        'enabled'                   => false,
+        'permission'                => 'users.impersonate',
+        'protectedGroups'           => ['superadmin'],
+        'maxDuration'               => 3600,
+        'requireRecentConfirmation' => true,
+    ];
 }

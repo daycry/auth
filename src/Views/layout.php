@@ -14,6 +14,9 @@
 
 <body class="bg-light">
 
+    <?php helper('impersonation') ?>
+    <?= impersonation_banner() ?>
+
     <main role="main" class="container">
         <?= $this->renderSection('main') ?>
     </main>

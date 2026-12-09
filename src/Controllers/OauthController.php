@@ -30,6 +30,15 @@ class OauthController extends BaseAuthController
         return [];
     }
 
+    /**
+     * No OAuth flow (sign-in, linking a provider to the account) runs during
+     * an impersonation.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return true;
+    }
+
     public function redirect(string $provider)
     {
         return $this->createManager()->setProvider($provider)->redirect();
