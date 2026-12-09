@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace Tests\Authentication;
 
-use CodeIgniter\Events\Events;
 use CodeIgniter\Test\Mock\MockSession;
 use Config\Services;
 use Daycry\Auth\Authentication\Authenticators\Session;
@@ -26,12 +25,15 @@ use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Services\AuditLogger;
 use Daycry\Auth\Services\MfaPolicy;
 use Tests\Support\DatabaseTestCase;
+use Tests\Support\ListensToEvents;
 
 /**
  * @internal
  */
 final class ImpersonationTest extends DatabaseTestCase
 {
+    use ListensToEvents;
+
     private User $admin;
     private User $target;
 
@@ -55,7 +57,7 @@ final class ImpersonationTest extends DatabaseTestCase
         $this->target = fake(UserModel::class, ['username' => 'customer']);
 
         foreach (['impersonation-started', 'impersonation-stopped', 'login'] as $event) {
-            Events::on($event, function (...$args) use ($event): void {
+            $this->listen($event, function (...$args) use ($event): void {
                 $this->events[] = [$event, $args];
             });
         }
@@ -63,10 +65,7 @@ final class ImpersonationTest extends DatabaseTestCase
 
     protected function tearDown(): void
     {
-        foreach (['impersonation-started', 'impersonation-stopped', 'login'] as $event) {
-            Events::removeAllListeners($event);
-        }
-
+        $this->stopListening();
         parent::tearDown();
     }
 
