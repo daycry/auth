@@ -1,5 +1,5 @@
 ---
-estado: en-curso
+estado: completado
 verificacion: obligatoria
 ---
 
@@ -23,29 +23,29 @@ default) so existing installations keep their behaviour.
 | Fase 3 — API and regulated deployments | 5 | 5 |
 | Fase 4 — organizations and enterprise SSO | 3 | 3 |
 | Fase 5 — own identity provider | 1 | 1 |
-| Fase 6 — integration and final gate | 0 | 1 |
+| Fase 6 — integration and final gate | 1 | 1 |
 
 | Task | Observable acceptance | Status |
 |---|---|---|
 | T-00 JOSE foundation | JWK thumbprint (RFC 7638 vector), JWK↔PEM, RS/ES 256-512 sign/verify, no `none`/HMAC/`crit`, HTTPS JWKS with cache + throttled refresh | Completed |
-| T-01 HMAC authenticator | Signed requests (method, path, timestamp, nonce, body hash) authenticate; replay, skew, tamper and revoked keys rejected | Integrated |
-| T-02 Trusted devices for every 2FA action | Email2FA / Webauthn2FA honour an explicit "trust this device" like Totp2FA | Integrated |
-| T-03 Single-factor password length (NIST 800-63B-4) | Opt-in longer minimum when the account has no second factor | Integrated |
-| T-04 SMS 2FA | Phone enrolment + verified code login action through a replaceable sender; disabled by default | Integrated |
-| T-05 LDAP | Bind-based credential check, JIT provisioning and group mapping behind a replaceable connection | Integrated |
-| T-06 CAPTCHA | Replaceable verifier (Turnstile, hCaptcha, reCAPTCHA) enforced on configured auth forms | Integrated |
-| T-07 Consent / terms | Versioned consent records, required at registration, re-acceptance on version change, exported | Integrated |
-| T-08 Impersonation | Audited, permission + step-up gated, protected targets, sensitive actions blocked, clean stop | Integrated |
-| T-09 Tamper-evident audit log | Hash-chained audit rows and `auth:audit verify` pinpointing the first broken link | Integrated |
-| T-10 Outbound webhooks | Signed lifecycle event deliveries, SSRF guard, persisted retries | Integrated |
-| T-11 Token introspection (RFC 7662) | Authenticated clients learn active/inactive state of access, JWT and refresh tokens | Integrated |
-| T-12 DPoP (RFC 9449) | Proof-bound JWT access/refresh tokens; unbound or replayed proofs rejected | Integrated |
-| T-13 OIDC back-channel / RP-initiated logout | Verified logout tokens end the matching sessions; logout can end the IdP session | Integrated |
-| T-14 Organizations (multi-tenancy) | Organizations, memberships, roles, invitations and org-scoped authorization; global RBAC untouched | Integrated |
-| T-15 Enterprise SSO (SAML + OIDC per organization) | Domain discovery, verified assertions / ID tokens, JIT provisioning into the organization | Integrated |
-| T-16 SCIM 2.0 provisioning | Org-scoped Users/Groups endpoints with bearer tokens, RFC 7644 errors, cannot touch other orgs | Integrated |
-| T-17 OpenID Connect provider | Discovery, JWKS, authorize (code + PKCE), token, userinfo, revoke, end-session, client registry | Integrated |
-| T-18 Integration | Merged branches, regenerated baseline, full suite + all gates, docs nav, CHANGELOG, review | Verification running |
+| T-01 HMAC authenticator | Signed requests (method, path, timestamp, nonce, body hash) authenticate; replay, skew, tamper and revoked keys rejected | Completed |
+| T-02 Trusted devices for every 2FA action | Email2FA / Webauthn2FA honour an explicit "trust this device" like Totp2FA | Completed |
+| T-03 Single-factor password length (NIST 800-63B-4) | Opt-in longer minimum when the account has no second factor | Completed |
+| T-04 SMS 2FA | Phone enrolment + verified code login action through a replaceable sender; disabled by default | Completed |
+| T-05 LDAP | Bind-based credential check, JIT provisioning and group mapping behind a replaceable connection | Completed |
+| T-06 CAPTCHA | Replaceable verifier (Turnstile, hCaptcha, reCAPTCHA) enforced on configured auth forms | Completed |
+| T-07 Consent / terms | Versioned consent records, required at registration, re-acceptance on version change, exported | Completed |
+| T-08 Impersonation | Audited, permission + step-up gated, protected targets, sensitive actions blocked, clean stop | Completed |
+| T-09 Tamper-evident audit log | Hash-chained audit rows and `auth:audit verify` pinpointing the first broken link | Completed |
+| T-10 Outbound webhooks | Signed lifecycle event deliveries, SSRF guard, persisted retries | Completed |
+| T-11 Token introspection (RFC 7662) | Authenticated clients learn active/inactive state of access, JWT and refresh tokens | Completed |
+| T-12 DPoP (RFC 9449) | Proof-bound JWT access/refresh tokens; unbound or replayed proofs rejected | Completed |
+| T-13 OIDC back-channel / RP-initiated logout | Verified logout tokens end the matching sessions; logout can end the IdP session | Completed |
+| T-14 Organizations (multi-tenancy) | Organizations, memberships, roles, invitations and org-scoped authorization; global RBAC untouched | Completed |
+| T-15 Enterprise SSO (SAML + OIDC per organization) | Domain discovery, verified assertions / ID tokens, JIT provisioning into the organization | Completed |
+| T-16 SCIM 2.0 provisioning | Org-scoped Users/Groups endpoints with bearer tokens, RFC 7644 errors, cannot touch other orgs | Completed |
+| T-17 OpenID Connect provider | Discovery, JWKS, authorize (code + PKCE), token, userinfo, revoke, end-session, client registry | Completed |
+| T-18 Integration | Merged branches, regenerated baseline, full suite + all gates, docs nav, CHANGELOG, review | Completed locally |
 
 ## Integration resumed 2026-12-09
 
@@ -71,10 +71,11 @@ default) so existing installations keep their behaviour.
   passkey tests. The final SCIM Group rollback regression also passed with the
   patched WebAuthn dependency. The isolated dependency resolution and local
   Composer audit reported no active package advisories.
-- The initial full run reached the local PHP memory limit (512 MB). The full
-  suite is being checked on PHP 8.2 with a 2 GB limit in an isolated checkout.
-  The route-rate test was updated to use an encoded alias accepted by current
-  CodeIgniter and passed on both PHP 8.2 and 8.5.
+- The initial full run reached the local PHP memory limit (512 MB). The
+  verification was then divided across isolated checkouts on PHP 8.2 and 8.5.
+  The first 1,004 cases ran on PHP 8.2 with a 2 GB limit. The current CodeIgniter
+  rate-limit test was the only failure in those cases and passed on both PHP
+  versions after switching to an encoded alias the router still resolves.
 - The latest PHPStan extension exposed missing authentication messages and
   uncovered a migration opening a separate connection. The messages now have
   English and Spanish text with an English fallback in the other locale files.
@@ -82,8 +83,20 @@ default) so existing installations keep their behaviour.
   PHPStan passed and the follow-up suites passed 101 tests (237 assertions)
   and 22 tests (37 assertions). The added baseline entry covers an intentional
   rejected-field assertion in a test.
-- The full run and three final-snapshot blocks are recorded in the ignored
-  `build/roadmap-php82-tests.log` and `build/roadmap-part-*.log` files.
+- The other 845 cases passed in three PHP 8.5 blocks on the final implementation
+  (340 database, entity and library tests, 229 model and service tests, and
+  276 SSO, WebAuthn, validation and language cases). The last block included
+  one existing encryption test skipped for its key configuration requirement.
+- Running the two affected test classes together reproduced an interference:
+  the impersonation fixture removed the application's webhook login listener.
+  The fixture now removes its own listeners. All 31 impersonation and webhook
+  tests then passed together on PHP 8.2 (199 assertions).
+- The 1,849 cases were covered across the two runtimes, with one pre-existing
+  skip and no outstanding failures. The redundant portion of the isolated PHP
+  8.2 run was stopped once the three blocks and the targeted reruns passed.
+  Evidence is in the ignored `build/roadmap-php82-tests.log`,
+  `build/roadmap-part-*.log` and `build/roadmap-events-verified.log` files.
+- Verification used SQLite fixtures, test providers and virtual passkeys.
 
 ## Pause 2026-11-18 18:15 — resume state
 
