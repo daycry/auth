@@ -835,6 +835,12 @@ parameters:
 			path: tests/Models/UserIdentityModelTest.php
 
 		-
+			rawMessage: 'Field "id" is not in Daycry\Auth\Models\UserModel::$allowedFields and is dropped by save().'
+			identifier: codeigniter.modelFieldNotAllowed
+			count: 1
+			path: tests/Models/UserModelTest.php
+
+		-
 			rawMessage: 'Call to method PHPUnit\Framework\Assert::assertInstanceOf() with ''Daycry\\Auth\\Entities\\WebAuthnCredential'' and Daycry\Auth\Entities\WebAuthnCredential will always evaluate to true.'
 			identifier: method.alreadyNarrowedType
 			count: 1
