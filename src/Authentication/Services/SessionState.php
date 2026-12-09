@@ -31,6 +31,7 @@ final class SessionState
         MfaPolicy::PROOF_AT_KEY,
         'password_confirmed_at',
         'auth_step_up_user',
+        'auth_step_up_factor',
     ];
 
     public function userId(): int|string|null

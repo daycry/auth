@@ -362,6 +362,7 @@ class UserSecurityController extends BaseAuthController
         $lockout->resetOnSuccess($user);
         session()->set('password_confirmed_at', time());
         session()->set('auth_step_up_user', (string) $user->id);
+        session()->set('auth_step_up_factor', $factor);
 
         if (in_array($factor, ['totp', 'passkey', 'recovery'], true)) {
             /** @var MfaPolicyInterface $policy */

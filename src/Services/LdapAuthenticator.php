@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Daycry\Auth\Services;
 
 use CodeIgniter\Events\Events;
+use Daycry\Auth\Config\AuthAdmin;
 use Daycry\Auth\Config\AuthLdap;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
@@ -24,6 +25,8 @@ use Daycry\Auth\Interfaces\LdapConnectionInterface;
 use Daycry\Auth\Interfaces\UserProvisioningInterface;
 use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\UserIdentityModel;
+use Daycry\Auth\Services\Configuration\ConfigurationSecrets;
+use Daycry\Auth\Services\Configuration\ConfigurationSettingsHandler;
 use Throwable;
 
 /**
@@ -209,11 +212,14 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
             return;
         }
 
-        if ($config->bindPassword === '') {
+        $password = config(AuthAdmin::class)->enabled && ConfigurationSettingsHandler::installed()
+            ? (string) setting(ConfigurationSecrets::LDAP_BIND_PASSWORD)
+            : $config->bindPassword;
+        if ($password === '') {
             throw LdapException::forConfiguration('bindDn is set but bindPassword is empty (unauthenticated bind refused)');
         }
 
-        if (! $connection->bind($config->bindDn, $config->bindPassword)) {
+        if (! $connection->bind($config->bindDn, $password)) {
             throw LdapException::forConfiguration('the service account bind was rejected');
         }
     }

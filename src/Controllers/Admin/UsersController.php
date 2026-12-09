@@ -16,6 +16,7 @@ namespace Daycry\Auth\Controllers\Admin;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
+use Daycry\Auth\Config\AuthAdmin;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\AuthorizationException;
 use Daycry\Auth\Exceptions\ImpersonationException;
@@ -23,6 +24,7 @@ use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\GroupModel;
 use Daycry\Auth\Models\PermissionModel;
 use Daycry\Auth\Models\UserModel;
+use Daycry\Auth\Services\Configuration\ConfigurationAccess;
 
 /**
  * Admin Users Controller — full CRUD for user accounts.
@@ -118,6 +120,10 @@ class UsersController extends BaseAdminController
             return $user;
         }
 
+        if ($this->isConfigurationOperator($user)) {
+            return $this->configurationOperatorDenied($id);
+        }
+
         /** @var UserModel $userModel */
         $userModel = model(UserModel::class);
 
@@ -167,6 +173,10 @@ class UsersController extends BaseAdminController
             return $user;
         }
 
+        if ($this->isConfigurationOperator($user)) {
+            return $this->configurationOperatorDenied($id);
+        }
+
         $user->ban((string) $this->request->getPost('reason'));
 
         return redirect()->route('admin-user-show', [$id])
@@ -184,6 +194,10 @@ class UsersController extends BaseAdminController
 
         if ($user instanceof RedirectResponse) {
             return $user;
+        }
+
+        if ($this->isConfigurationOperator($user)) {
+            return $this->configurationOperatorDenied($id);
         }
 
         $user->unBan();
@@ -205,6 +219,10 @@ class UsersController extends BaseAdminController
             return $user;
         }
 
+        if ($this->isConfigurationOperator($user)) {
+            return $this->configurationOperatorDenied($id);
+        }
+
         /** @var UserModel $userModel */
         $userModel = model(UserModel::class);
         $userModel->activate($user);
@@ -224,6 +242,10 @@ class UsersController extends BaseAdminController
 
         if ($user instanceof RedirectResponse) {
             return $user;
+        }
+
+        if ($this->isConfigurationOperator($user)) {
+            return $this->configurationOperatorDenied($id);
         }
 
         /** @var UserModel $userModel */
@@ -290,6 +312,17 @@ class UsersController extends BaseAdminController
     /**
      * Find a user by ID or redirect with error.
      */
+    private function isConfigurationOperator(User $user): bool
+    {
+        return (new ConfigurationAccess(config(AuthAdmin::class)))->isOperator($user);
+    }
+
+    private function configurationOperatorDenied(int|string $id): RedirectResponse
+    {
+        return redirect()->route('admin-user-show', [$id])
+            ->with('error', 'Configuration operators must be managed through the deployment recovery procedure.');
+    }
+
     protected function findUserOr404(int $id): RedirectResponse|User
     {
         /** @var UserModel $userModel */
