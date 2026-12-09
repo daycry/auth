@@ -111,7 +111,7 @@ Subclass the class, override the hook, then register your subclass: in `Auth::$a
 
 | Class | Hooks |
 |-------|-------|
-| `Authenticators\Session` | `createLockoutManager()`, `createDeviceSessionRecorder()`, `createActionCoordinator()`, `beginSession()`, `issueRememberMeToken()`, `maybeFireSuspiciousLogin()`, `maybeRecheckPwnedOnLogin()` |
+| `Authenticators\Session` | `createLockoutManager()`, `createDeviceSessionRecorder()`, `createActionCoordinator()`, `beginSession()`, `issueRememberMeToken()`, `checkLdapCredentials()`, `ssoEnforcement()`, `maybeFireSuspiciousLogin()`, `maybeRecheckPwnedOnLogin()` |
 | `Authenticators\StatelessAuthenticator` (`AccessToken`, `JWT`) | `getTokenFromRequest()`, `resolveTokenCredentials()`, `noTokenResult()`, `getLogCredentials()`; `AccessToken::tokenRepository()` |
 | `Actions\AbstractAction` (custom 2FA / activation actions) | `verifySecondFactor()`, `insertPendingMarker()`, `sendActionEmail()`, `requirePendingUser()` |
 | `Libraries\Oauth\OauthManager` | `processUser()`, `registerUser()`, `linkProviderToUser()`, `buildIdentityExtra()`, `refreshIdentity()`, `createIdentity()`, `fetchProfileFields()`, `getRepository()`; `$providerMap` |
@@ -123,6 +123,11 @@ Subclass the class, override the hook, then register your subclass: in `Auth::$a
 | `Filters\AbstractAuthFilter` (`group`, `permission`, `gate`, `token-scope`) | `isAuthorized()`, `redirectToDeniedUrl()`, `handleUnauthenticated()` |
 | `Filters\RatesFilter`, `BasicAuthFilter`, `PasswordConfirmFilter`, `TokenScopeFilter` | `applyArguments()` / `parsePeriod()` / `buildLimitedUri()`; `extractCredentials()` / `resolveUser()` / `challenge()`; `confirmedRecently()`; `resolveCurrentAccessToken()` |
 | `Commands\BaseCommand` | `resolveTargetUser()` (`-e` / `-i` options) |
+
+`Session::check()` evaluates the account credentials. `Session::attempt()` also
+starts sign-in and coordinates the configured post-authentication action.
+The session stores the user ID and pending action under
+`Auth::$sessionConfig['field']`.
 
 !!! example "Accept a passkey as proof of presence"
     ```php

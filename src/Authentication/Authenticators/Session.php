@@ -21,12 +21,12 @@ use CodeIgniter\HTTP\Request;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Security;
 use Config\Services;
-use Daycry\Auth\Authentication\Passwords;
-use Daycry\Auth\Authentication\Passwords\PwnedValidator;
+use Daycry\Auth\Authentication\Services\AccountCredentialVerifier;
 use Daycry\Auth\Authentication\Services\DeviceSessionRecorder;
 use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
 use Daycry\Auth\Authentication\Services\PendingActionCoordinator;
 use Daycry\Auth\Authentication\Services\RememberMe;
+use Daycry\Auth\Authentication\Services\SessionState;
 use Daycry\Auth\Authentication\Services\SuspiciousLoginDetector;
 use Daycry\Auth\Authentication\Services\UserLockoutManager;
 use Daycry\Auth\Config\AuthSecurity;
@@ -40,7 +40,6 @@ use Daycry\Auth\Exceptions\InvalidArgumentException;
 use Daycry\Auth\Exceptions\SecurityException;
 use Daycry\Auth\Interfaces\ActionInterface;
 use Daycry\Auth\Interfaces\AuthenticatorInterface;
-use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Models\LoginModel;
 use Daycry\Auth\Models\RememberModel;
@@ -64,12 +63,12 @@ class Session extends Base implements AuthenticatorInterface
     /**
      * Session key holding the Unix time of the last interactive sign-in.
      */
-    public const AUTHENTICATED_AT_KEY = 'auth_authenticated_at';
+    public const AUTHENTICATED_AT_KEY = SessionState::AUTHENTICATED_AT_KEY;
 
     /**
      * Session key holding the state of an administrator impersonation.
      */
-    public const IMPERSONATION_KEY = 'auth_impersonation';
+    public const IMPERSONATION_KEY = SessionState::IMPERSONATION_KEY;
 
     // Identity types
     public const ID_TYPE_EMAIL_PASSWORD = IdentityType::EMAIL_PASSWORD->value;
@@ -93,6 +92,9 @@ class Session extends Base implements AuthenticatorInterface
      */
     private readonly UserLockoutManager $lockoutManager;
 
+    private readonly AccountCredentialVerifier $credentialVerifier;
+    private readonly SessionState $sessionState;
+
     /**
      * Handles creation and termination of device session records.
      */
@@ -114,9 +116,11 @@ class Session extends Base implements AuthenticatorInterface
 
         parent::__construct($provider, $request, $userIdentityModel, $loginModel);
 
-        $this->lockoutManager    = $this->createLockoutManager($provider);
-        $this->deviceRecorder    = $this->createDeviceSessionRecorder();
-        $this->actionCoordinator = $this->createActionCoordinator($userIdentityModel);
+        $this->lockoutManager     = $this->createLockoutManager($provider);
+        $this->credentialVerifier = new AccountCredentialVerifier($this->lockoutManager);
+        $this->sessionState       = new SessionState();
+        $this->deviceRecorder     = $this->createDeviceSessionRecorder();
+        $this->actionCoordinator  = $this->createActionCoordinator($userIdentityModel);
 
         $this->checkSecurityConfig();
     }
@@ -221,199 +225,37 @@ class Session extends Base implements AuthenticatorInterface
     }
 
     /**
-     * Checks a user's $credentials to see if they match an
-     * existing user.
+     * Checks a user's credentials.
      *
-     * @phpstan-param array<string, mixed> $credentials Login fields (`email`|`username`, `password`)
+     * @param array<string, mixed> $credentials
      */
     public function check(array $credentials = []): Result
     {
-        // Can't validate without a password.
-        if (empty($credentials['password']) || count($credentials) < 2) {
-            return new Result([
-                'success' => false,
-                'reason'  => lang('Auth.badAttempt'),
-            ]);
-        }
-
-        // Remove the password from credentials so we can
-        // check afterword.
-        $givenPassword = $credentials['password'];
-        unset($credentials['password']);
-
-        // Enterprise SSO enforcement by e-mail domain, before any account
-        // lookup (the answer depends on the domain only: no enumeration).
-        $ssoRequired = $this->ssoEnforcement(isset($credentials['email']) ? (string) $credentials['email'] : null);
-        if ($ssoRequired instanceof Result) {
-            return $ssoRequired;
-        }
-
-        // Find the existing user
-        $user = $this->provider->findByCredentials($credentials);
-
-        // LDAP / Active Directory accounts are verified by the directory.
-        $ldapResult = $this->checkLdapCredentials($credentials, (string) $givenPassword, $user);
-        if ($ldapResult instanceof Result) {
-            $ldapUser = $ldapResult->extraInfo();
-            if ($ldapResult->isOK() && $ldapUser instanceof User) {
-                return $this->ssoEnforcement($ldapUser->getEmail()) ?? $ldapResult;
-            }
-
-            return $ldapResult;
-        }
-
-        if ($user === null) {
-            return new Result([
-                'success' => false,
-                'reason'  => lang('Auth.badAttempt'),
-            ]);
-        }
-
-        // Check per-user lockout (independent of IP-based blocking)
-        $lockoutResult = $this->lockoutManager->isLockedOut($user);
-        if ($lockoutResult !== null) {
-            return $lockoutResult;
-        }
-
-        /** @var Passwords $passwords */
-        $passwords = service('passwords');
-
-        // Now, try matching the passwords.
-        if (! $passwords->verify($givenPassword, $user->password_hash)) {
-            $this->lockoutManager->recordFailedAttempt($user);
-
-            return new Result([
-                'success' => false,
-                'reason'  => lang('Auth.invalidPassword'),
-            ]);
-        }
-
-        // Username sign-in: the e-mail is known only now. Checked after the
-        // password so the refusal cannot be used to probe usernames.
-        if (! isset($credentials['email'])) {
-            $ssoRequired = $this->ssoEnforcement($user->getEmail());
-            if ($ssoRequired instanceof Result) {
-                return $ssoRequired;
-            }
-        }
-
-        // Check to see if the password needs to be rehashed.
-        // This would be due to the hash algorithm or hash
-        // cost changing since the last time that a user
-        // logged in.
-        if ($passwords->needsRehash($user->password_hash)) {
-            $user->password_hash = $passwords->hash($givenPassword);
-            $this->provider->save($user);
-        }
-
-        // Optional HIBP recheck on login: if the user's *current* password is
-        // present in a known breach corpus, force a reset on next request.
-        // Opt-in to avoid blocking login when HIBP is slow / unreachable.
-        $this->maybeRecheckPwnedOnLogin($user, $givenPassword);
-
-        return new Result([
-            'success'   => true,
-            'extraInfo' => $user,
-        ]);
+        return $this->credentialVerifier->verify(
+            $this->provider,
+            $credentials,
+            $this->checkLdapCredentials(...),
+            $this->ssoEnforcement(...),
+            $this->maybeRecheckPwnedOnLogin(...),
+        );
     }
 
     /**
-     * LDAP credential source (`service('ldapAuthenticator')`, see
-     * docs/23-ldap.md). Returns null when the directory is not responsible for
-     * these credentials (LDAP disabled, or an unlinked local account while
-     * `AuthLdap::$fallbackToLocal`), so the local password check runs.
-     * Otherwise returns the final Result: lockout is enforced and failures are
-     * counted for an existing account, and a success carries the local user.
-     *
-     * @param array<string, mixed> $credentials Identifier fields (password removed)
+     * @param array<string, mixed> $credentials Identifier fields
      */
     protected function checkLdapCredentials(array $credentials, string $password, ?User $user): ?Result
     {
-        /** @var LdapAuthenticatorInterface $ldap */
-        $ldap = service('ldapAuthenticator');
-
-        if (! $ldap->isEnabled() || ! $ldap->handles($credentials, $user)) {
-            return null;
-        }
-
-        if ($user instanceof User && ($locked = $this->lockoutManager->isLockedOut($user)) !== null) {
-            return $locked;
-        }
-
-        $resolved = $ldap->authenticate($credentials, $password, $user);
-
-        if (! $resolved instanceof User) {
-            if ($user instanceof User) {
-                $this->lockoutManager->recordFailedAttempt($user);
-            }
-
-            return new Result([
-                'success' => false,
-                'reason'  => lang('Auth.badAttempt'),
-            ]);
-        }
-
-        if ($user === null && ($locked = $this->lockoutManager->isLockedOut($resolved)) !== null) {
-            return $locked;
-        }
-
-        return new Result([
-            'success'   => true,
-            'extraInfo' => $resolved,
-        ]);
+        return $this->credentialVerifier->checkLdapCredentials($credentials, $password, $user);
     }
 
-    /**
-     * Enterprise SSO enforcement (`AuthOrganizations` connections with
-     * `enforce`): members of those e-mail domains must sign in through their
-     * identity provider, so password sign-in is refused with a pointer to SSO.
-     * A no-op while organizations or SSO are disabled.
-     */
     protected function ssoEnforcement(?string $email): ?Result
     {
-        if ($email === null || $email === '' || ! (bool) (setting('AuthOrganizations.enabled') ?? false) || ! (bool) (setting('AuthOrganizations.ssoEnabled') ?? false)) {
-            return null;
-        }
-
-        if (service('ssoManager')->enforcedConnectionFor($email) === null) {
-            return null;
-        }
-
-        return new Result([
-            'success' => false,
-            'reason'  => lang('AuthOrganizations.ssoRequired'),
-        ]);
+        return $this->credentialVerifier->ssoEnforcement($email);
     }
 
-    /**
-     * Runs PwnedValidator against the just-verified password (when the
-     * setting is enabled). On a hit, sets force_reset on the email_password
-     * identity so the user is sent to /auth/force-reset on the next request.
-     *
-     * Failures inside the validator are caught — login MUST NOT break if HIBP
-     * is unreachable; the worst-case is "no recheck this login".
-     */
     protected function maybeRecheckPwnedOnLogin(User $user, string $givenPassword): void
     {
-        if (! (bool) (setting('AuthSecurity.recheckPwnedOnLogin') ?? false)) {
-            return;
-        }
-
-        try {
-            $validator = new PwnedValidator(
-                config(AuthSecurity::class),
-            );
-
-            $result = $validator->check($givenPassword, $user);
-
-            if (! $result->isOK()) {
-                $user->forcePasswordReset();
-            }
-        } catch (Throwable $e) {
-            log_message('warning', 'Pwned recheck on login skipped: {message}', [
-                'message' => $e->getMessage(),
-            ]);
-        }
+        $this->credentialVerifier->maybeRecheckPwnedOnLogin($user, $givenPassword);
     }
 
     /**
@@ -445,8 +287,7 @@ class Session extends Base implements AuthenticatorInterface
      */
     public function getAction(): ?ActionInterface
     {
-        /** @var class-string<ActionInterface>|null $actionClass */
-        $actionClass = $this->getSessionKey('auth_action');
+        $actionClass = $this->sessionState->pendingActionClass();
 
         if ($actionClass === null) {
             return null;
@@ -481,16 +322,6 @@ class Session extends Base implements AuthenticatorInterface
         $this->completeLogin($user);
 
         return true;
-    }
-
-    /**
-     * Removes the pending post-auth action state in a single session write.
-     */
-    private function clearAuthActionSession(): void
-    {
-        $sessionUserInfo = $this->getSessionUserInfo();
-        unset($sessionUserInfo['auth_action'], $sessionUserInfo['auth_action_message']);
-        session()->set(setting('Auth.sessionConfig')['field'], $sessionUserInfo);
     }
 
     /**
@@ -530,7 +361,7 @@ class Session extends Base implements AuthenticatorInterface
     {
         $this->checkUserState();
 
-        return $this->getSessionKey('auth_action_message') ?? '';
+        return $this->sessionState->pendingMessage();
     }
 
     /**
@@ -592,7 +423,7 @@ class Session extends Base implements AuthenticatorInterface
             );
         }
         // Check auth_action in Session
-        if ($this->getSessionKey('auth_action')) {
+        if ($this->sessionState->pendingActionClass()) {
             throw new LogicException(
                 'The user has auth action in session, so cannot complete login.'
                 . ' If you want to start to login with auth action, use startLogin() instead.'
@@ -642,17 +473,7 @@ class Session extends Base implements AuthenticatorInterface
             $this->deviceRecorder->terminateCurrentSession();
         }
 
-        // Destroy the session data - but ensure a session is still
-        // available for flash messages, etc.
-        /** @var \CodeIgniter\Session\Session $session */
-        $session = session();
-
-        foreach (array_keys($session->get()) as $key) {
-            $session->remove($key);
-        }
-
-        // Regenerate the session ID for a touch of added safety.
-        $session->regenerate(true);
+        $this->sessionState->clearAndRegenerate();
 
         // Take care of any remember-me functionality
         $this->rememberMe->purge($this->user);
@@ -713,7 +534,7 @@ class Session extends Base implements AuthenticatorInterface
         // This is critical for actions (e.g. Totp2FA) that call
         // completeLogin() directly after verifying their own code,
         // because those actions don't go through checkAction().
-        $this->clearAuthActionSession();
+        $this->sessionState->clearPendingAction();
 
         $this->userState = AuthenticationState::LOGGED_IN;
 
@@ -721,7 +542,7 @@ class Session extends Base implements AuthenticatorInterface
         // OAuth, magic link, 2FA...). Remember-me auto-logins do not pass
         // through here, so they never refresh it. Used to require a recent
         // sign-in for sensitive changes on password-less accounts.
-        session()->set(self::AUTHENTICATED_AT_KEY, time());
+        $this->sessionState->markAuthenticated();
 
         // a successful login
         Events::trigger('login', $user);
@@ -786,7 +607,7 @@ class Session extends Base implements AuthenticatorInterface
             if ($user !== null && $this->getIdentitiesForAction($user) !== []) {
                 // Make pending login state
                 $this->user = $user;
-                $this->setSessionKey('id', $user->id);
+                $this->sessionState->setUserId($user->id);
                 $this->setAuthAction();
 
                 return true;
@@ -794,7 +615,7 @@ class Session extends Base implements AuthenticatorInterface
         }
 
         // Check the Session
-        if ($this->getSessionKey('auth_action')) {
+        if ($this->sessionState->pendingActionClass()) {
             return true;
         }
 
@@ -838,7 +659,7 @@ class Session extends Base implements AuthenticatorInterface
 
         if (! $activated) {
             // Action was skipped or not configured — clear any stale session state
-            $this->clearAuthActionSession();
+            $this->sessionState->clearPendingAction();
 
             return false;
         }
@@ -863,14 +684,12 @@ class Session extends Base implements AuthenticatorInterface
      */
     private function checkUserState(): void
     {
-        if ($this->getSessionKey('id') !== null && ! $this->getSessionKey('auth_action') && $this->sessionTimedOut()) {
+        if ($this->sessionState->userId() !== null && ! $this->sessionState->pendingActionClass() && $this->sessionTimedOut()) {
             if ($this->tracksDeviceSessions()) {
                 $this->deviceRecorder->terminateCurrentSession();
             }
             $this->rememberMe->removeKey();
-            $this->removeSessionUserInfo();
-            session()->remove([self::AUTHENTICATED_AT_KEY, self::IMPERSONATION_KEY, 'auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', 'auth_session_started_at', 'auth_last_activity_at']);
-            session()->set('auth_session_expired', true);
+            $this->sessionState->expire();
             $this->user      = null;
             $this->userState = AuthenticationState::ANONYMOUS;
 
@@ -882,8 +701,7 @@ class Session extends Base implements AuthenticatorInterface
             return;
         }
 
-        /** @var int|string|null $userId */
-        $userId = $this->getSessionKey('id');
+        $userId = $this->sessionState->userId();
 
         // Has User Info in Session.
         if ($userId !== null) {
@@ -894,13 +712,13 @@ class Session extends Base implements AuthenticatorInterface
                 $this->userState = AuthenticationState::ANONYMOUS;
 
                 // Remove User Info in Session.
-                $this->removeSessionUserInfo();
+                $this->sessionState->forgetUser();
 
                 return;
             }
 
             // If having `auth_action`, it is pending.
-            if ($this->getSessionKey('auth_action')) {
+            if ($this->sessionState->pendingActionClass()) {
                 $this->userState = AuthenticationState::PENDING;
 
                 return;
@@ -916,7 +734,7 @@ class Session extends Base implements AuthenticatorInterface
                 || ! $this->isProviderSessionActive()
             ) {
                 $this->userState = AuthenticationState::ANONYMOUS;
-                $this->removeSessionUserInfo();
+                $this->sessionState->forgetUser();
 
                 return;
             }
@@ -932,7 +750,7 @@ class Session extends Base implements AuthenticatorInterface
 
         // No User Info in Session.
         // Check remember-me token.
-        if (setting('Auth.sessionConfig')['allowRemembering'] && ! session('auth_session_expired')) {
+        if (setting('Auth.sessionConfig')['allowRemembering'] && ! $this->sessionState->hasExpired()) {
             if ($this->checkRememberMe()) {
                 $this->setAuthAction();
             }
@@ -959,19 +777,7 @@ class Session extends Base implements AuthenticatorInterface
      */
     protected function sessionTimedOut(): bool
     {
-        $config   = setting('Auth.sessionConfig');
-        $now      = time();
-        $started  = (int) (session('auth_session_started_at') ?? $now);
-        $last     = (int) (session('auth_last_activity_at') ?? $now);
-        $idle     = (int) ($config['idleTimeout'] ?? 0);
-        $absolute = (int) ($config['absoluteTimeout'] ?? 0);
-        if (($idle > 0 && $now - $last >= $idle) || ($absolute > 0 && $now - $started >= $absolute)) {
-            return true;
-        }
-        session()->set('auth_session_started_at', $started);
-        session()->set('auth_last_activity_at', $now);
-
-        return false;
+        return $this->sessionState->timedOut();
     }
 
     /**
@@ -994,22 +800,9 @@ class Session extends Base implements AuthenticatorInterface
 
         $this->userState = AuthenticationState::PENDING;
 
-        $this->setSessionKey('auth_action', $pending['actionClass']);
-        $this->setSessionKey('auth_action_message', $pending['message']);
+        $this->sessionState->setPendingAction($pending['actionClass'], $pending['message']);
 
         return true;
-    }
-
-    /**
-     * Sets the key value in Session User Info
-     *
-     * @param int|string|null $value
-     */
-    private function setSessionKey(string $key, $value): void
-    {
-        $sessionUserInfo       = $this->getSessionUserInfo();
-        $sessionUserInfo[$key] = $value;
-        session()->set(setting('Auth.sessionConfig')['field'], $sessionUserInfo);
     }
 
     /**
@@ -1051,7 +844,7 @@ class Session extends Base implements AuthenticatorInterface
         // Refreshing the cookie may extend its storage TTL, but never the
         // absolute authentication lifetime measured from its initial issue.
         if ($absolute > 0) {
-            session()->set('auth_session_started_at', $issued);
+            $this->sessionState->restoreStartTime($issued);
         }
 
         $this->rememberMe->refresh($token);
@@ -1066,8 +859,7 @@ class Session extends Base implements AuthenticatorInterface
      */
     public function startLogin(User $user): void
     {
-        /** @var int|string|null $userId */
-        $userId = $this->getSessionKey('id');
+        $userId = $this->sessionState->userId();
 
         // Check if already logged in.
         if ($userId !== null) {
@@ -1082,9 +874,7 @@ class Session extends Base implements AuthenticatorInterface
 
         $this->user = $user;
 
-        session()->remove(['auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY, self::IMPERSONATION_KEY, 'auth_session_expired', 'auth_oidc']);
-        session()->set('auth_session_started_at', time());
-        session()->set('auth_last_activity_at', time());
+        $this->sessionState->startAuthentication();
 
         // Regenerate the session ID to help protect against session fixation
         if (ENVIRONMENT !== 'testing') {
@@ -1095,7 +885,7 @@ class Session extends Base implements AuthenticatorInterface
         }
 
         // Let the session know we're logged in
-        $this->setSessionKey('id', $user->id);
+        $this->sessionState->setUserId($user->id);
 
         // Track the device session if enabled
         if ($this->tracksDeviceSessions()) {
@@ -1175,8 +965,7 @@ class Session extends Base implements AuthenticatorInterface
 
         session()->remove([MfaPolicy::PROOF_USER_KEY, MfaPolicy::PROOF_AT_KEY, 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY]);
         session()->set(self::IMPERSONATION_KEY, $state);
-        session()->set('auth_last_activity_at', time());
-        $this->setSessionKey('id', $target->id);
+        $this->sessionState->switchUser($target->id);
 
         $this->user           = $target;
         $this->userState      = AuthenticationState::LOGGED_IN;
@@ -1229,8 +1018,7 @@ class Session extends Base implements AuthenticatorInterface
             session()->set(MfaPolicy::PROOF_AT_KEY, (int) $state['mfa_at']);
         }
 
-        session()->set('auth_last_activity_at', time());
-        $this->setSessionKey('id', $impersonator->id);
+        $this->sessionState->switchUser($impersonator->id);
 
         $this->user      = $impersonator;
         $this->userState = AuthenticationState::LOGGED_IN;
@@ -1319,14 +1107,7 @@ class Session extends Base implements AuthenticatorInterface
             $this->deviceRecorder->terminateCurrentSession();
         }
 
-        /** @var \CodeIgniter\Session\Session $session */
-        $session = session();
-
-        foreach (array_keys((array) $session->get()) as $key) {
-            $session->remove($key);
-        }
-
-        $session->regenerate(true);
+        $this->sessionState->clearAndRegenerate();
 
         $this->user      = null;
         $this->userState = AuthenticationState::ANONYMOUS;
@@ -1383,34 +1164,6 @@ class Session extends Base implements AuthenticatorInterface
         if ($this->tracksDeviceSessions() && is_string($previousId) && $previousId !== '') {
             $this->deviceRecorder->rekeySession($previousId);
         }
-    }
-
-    /**
-     * Removes User Info in Session
-     */
-    private function removeSessionUserInfo(): void
-    {
-        session()->remove(setting('Auth.sessionConfig')['field']);
-    }
-
-    /**
-     * Gets the key value in Session User Info
-     *
-     * @return int|string|null
-     */
-    private function getSessionKey(string $key)
-    {
-        $sessionUserInfo = $this->getSessionUserInfo();
-
-        return $sessionUserInfo[$key] ?? null;
-    }
-
-    /**
-     * Gets User Info in Session
-     */
-    private function getSessionUserInfo(): array
-    {
-        return session(setting('Auth.sessionConfig')['field']) ?? [];
     }
 
     public function getLogCredentials(array $credentials): mixed

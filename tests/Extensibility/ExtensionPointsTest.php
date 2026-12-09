@@ -31,6 +31,7 @@ use Daycry\Auth\Models\AccessTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\UserModel;
+use Daycry\Auth\Result;
 use Daycry\Auth\Services\AuditLogger;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\FakeUser;
@@ -151,6 +152,18 @@ final class ExtensionPointsTest extends DatabaseTestCase
         }
 
         $this->assertSame($lockout, $session->getLockoutManager());
+    }
+
+    public function testCredentialCheckRunsTheSessionSsoHookBeforeAccountLookup(): void
+    {
+        $provider = $this->createMock(UserProviderInterface::class);
+        $provider->expects($this->never())->method('findByCredentials');
+        $session = SessionWithCustomSsoEnforcement::instance($provider);
+
+        $result = $session->check(['email' => 'member@example.com', 'password' => 'secret123']);
+
+        $this->assertFalse($result->isOK());
+        $this->assertSame('Custom SSO policy for member@example.com', $result->reason());
     }
 
     public function testActivationIsRequiredForEmailActivatorSubclasses(): void
@@ -279,4 +292,15 @@ final class SessionWithCustomLockout extends Session
  */
 final class VerifyAddress extends EmailActivator
 {
+}
+
+/**
+ * @internal
+ */
+final class SessionWithCustomSsoEnforcement extends Session
+{
+    protected function ssoEnforcement(?string $email): Result
+    {
+        return new Result(['success' => false, 'reason' => 'Custom SSO policy for ' . $email]);
+    }
 }

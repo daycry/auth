@@ -287,6 +287,23 @@ final class SessionAuthenticatorTest extends DatabaseTestCase
         $this->dontSeeInDatabase($this->tables['remember_tokens'], ['user_id' => $this->user->id]);
     }
 
+    public function testLoginAndLogoutUseTheConfiguredSessionField(): void
+    {
+        setting('Auth.sessionConfig', array_replace(setting('Auth.sessionConfig'), ['field' => 'signed_in_user']));
+        session()->set('signed_in_user', ['app_context' => 'retained', 'auth_action_message' => 'stale']);
+
+        $this->auth->login($this->user);
+
+        $this->assertSame(['app_context' => 'retained', 'id' => $this->user->id], session('signed_in_user'));
+        $this->assertNull(session('user'));
+        $this->assertTrue($this->auth->loggedIn());
+
+        $this->auth->logout();
+
+        $this->assertNull(session('signed_in_user'));
+        $this->assertFalse($this->auth->loggedIn());
+    }
+
     public function testLogoutOnlyLogoutCalled(): void
     {
         $_SESSION['user']['id'] = $this->user->id;
@@ -397,6 +414,7 @@ final class SessionAuthenticatorTest extends DatabaseTestCase
             'password' => 'secret123',
         ]);
 
+        $before = session()->get();
         $result = $this->auth->check([
             'email'    => $this->user->email,
             'password' => 'secret123',
@@ -407,6 +425,29 @@ final class SessionAuthenticatorTest extends DatabaseTestCase
 
         $foundUser = $result->extraInfo();
         $this->assertSame($this->user->id, $foundUser->id);
+        $this->assertSame($before, session()->get());
+    }
+
+    public function testCheckRefusesAUserWithoutLocalPasswordCredentials(): void
+    {
+        $result = $this->auth->check([
+            'username' => $this->user->username,
+            'password' => 'secret123',
+        ]);
+
+        $this->assertFalse($result->isOK());
+        $this->assertSame(lang('Auth.invalidPassword'), $result->reason());
+    }
+
+    public function testCheckRefusesAnArrayPassword(): void
+    {
+        $result = $this->auth->check([
+            'username' => $this->user->username,
+            'password' => ['secret123'],
+        ]);
+
+        $this->assertFalse($result->isOK());
+        $this->assertSame(lang('Auth.badAttempt'), $result->reason());
     }
 
     public function testAttemptCannotFindUser(): void

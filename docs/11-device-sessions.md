@@ -102,7 +102,7 @@ if (
     && ! $this->deviceRecorder->isCurrentSessionActive()
 ) {
     $this->userState = AuthenticationState::ANONYMOUS;
-    $this->removeSessionUserInfo();
+    $this->sessionState->forgetUser();
 
     return;
 }
