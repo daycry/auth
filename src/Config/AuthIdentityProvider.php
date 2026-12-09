@@ -42,6 +42,11 @@ class AuthIdentityProvider extends BaseConfig
     public string $issuer = '';
 
     /**
+     * Requests per minute per machine endpoint and client IP (IPv6 /64).
+     */
+    public int $endpointRequestsPerMinute = 120;
+
+    /**
      * Signing keys. The FIRST entry is the active key (signs every ID token
      * and access token); the others are only published in the JWKS so tokens
      * signed before a rotation still verify. Each entry:

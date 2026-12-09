@@ -24,6 +24,7 @@ use Daycry\Auth\Entities\SsoConnection;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Enums\IdentityType;
+use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Exceptions\SsoException;
 use Daycry\Auth\Interfaces\OrganizationRepositoryInterface;
 use Daycry\Auth\Interfaces\SsoConnectionRepositoryInterface;
@@ -345,7 +346,9 @@ class SsoManager implements SsoManagerInterface
     {
         $users = $this->users();
         $db    = Database::connect(setting('Auth.DBGroup'));
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             $user = $users->createUserEntity([
@@ -358,7 +361,9 @@ class SsoManager implements SsoManagerInterface
             $users->addToDefaultGroup($user);
             $this->identities()->insert(['user_id' => $user->id, 'type' => $type, 'secret' => $subject, 'name' => $email]);
             $this->organizations()->addMember($organization->id, (int) $user->id, $role, ['managed' => true, 'managed_source' => OrganizationMembership::SOURCE_SSO]);
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 

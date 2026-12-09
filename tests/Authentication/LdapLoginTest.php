@@ -117,6 +117,7 @@ final class LdapLoginTest extends DatabaseTestCase
             'type'    => IdentityType::LDAP->value,
             'secret'  => 'guid:0123456789abcdef0123456789abcdef',
         ]);
+        $this->assertInstanceOf(User::class, $user);
         $this->assertTrue($user->inGroup('ldapadmins'));
         $this->assertFalse($user->inGroup('ldapeditors'));
 
@@ -205,6 +206,7 @@ final class LdapLoginTest extends DatabaseTestCase
         $this->attempt('ada@example.com', 'Directory-Pass-1');
         $user = auth('session')->user();
         auth('session')->logout();
+        $this->assertInstanceOf(User::class, $user);
         $user->ban('Suspended');
 
         $result = $this->attempt('ada@example.com', 'Directory-Pass-1');
@@ -219,6 +221,7 @@ final class LdapLoginTest extends DatabaseTestCase
         $this->attempt('ada@example.com', 'Directory-Pass-1');
         $user = auth('session')->user();
         fake(GroupModel::class, ['name' => 'localonly']);
+        $this->assertInstanceOf(User::class, $user);
         $user->addGroup('localonly');
         auth('session')->logout();
 

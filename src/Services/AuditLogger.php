@@ -69,6 +69,7 @@ class AuditLogger implements AuditLoggerInterface
     public const EVENT_PHONE_REMOVED      = 'phone.removed';
     public const EVENT_LDAP_GROUPS_SYNCED = 'ldap.groups_synced';
     public const EVENT_LDAP_PROVISIONED   = 'ldap.provisioned';
+
     // Consent tracking and administrator impersonation.
     public const EVENT_CONSENT_ACCEPTED      = 'consent.accepted';
     public const EVENT_CONSENT_WITHDRAWN     = 'consent.withdrawn';

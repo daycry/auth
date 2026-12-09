@@ -22,6 +22,7 @@ use Daycry\Auth\Entities\OrganizationMembership;
 use Daycry\Auth\Entities\ScimToken;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Enums\IdentityType;
+use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Exceptions\OrganizationException;
 use Daycry\Auth\Exceptions\ScimException;
 use Daycry\Auth\Interfaces\OrganizationRepositoryInterface;
@@ -229,7 +230,7 @@ class ScimProvisioner implements ScimProvisionerInterface
             throw $this->fromDomain($e);
         }
 
-        if ($membership->isManaged()) {
+        if ($this->canManageGlobalAccount($membership)) {
             $this->terminateSessions($user);
         }
 
@@ -479,43 +480,64 @@ class ScimProvisioner implements ScimProvisionerInterface
     protected function apply(Organization $organization, User $user, OrganizationMembership $membership, array $before, array $after): array
     {
         $userId  = (int) $user->id;
-        $managed = $membership->isManaged();
+        $managed = $this->canManageGlobalAccount($membership);
         $changed = [];
 
-        if ($after['externalId'] !== $before['externalId']) {
-            $this->assertExternalIdFree($organization, $after['externalId'], $userId);
+        $ignoredEmailChange = false;
+        $db                 = Database::connect(setting('Auth.DBGroup'));
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
         }
 
-        if ($after['externalId'] !== $before['externalId'] || $after['name'] !== $before['name'] || $after['displayName'] !== $before['displayName']) {
-            $this->repository()->updateMembership($organization->id, $userId, [
-                'external_id' => $after['externalId'],
-                'profile'     => $this->profileFrom($after),
-            ]);
-            $changed[] = 'profile';
-        }
-
-        if ($after['email'] !== null && $after['email'] !== $before['email']) {
-            if ($managed) {
-                $this->changeEmail($user, $after['email']);
-                $changed[] = 'email';
-            } else {
-                // Never take over an account the organization does not manage.
-                $this->audit(self::AUDIT_CHANGE_IGNORED, $organization, $userId, ['attribute' => 'email']);
+        try {
+            if ($after['externalId'] !== $before['externalId']) {
+                $this->assertExternalIdFree($organization, $after['externalId'], $userId);
             }
+
+            if ($after['externalId'] !== $before['externalId'] || $after['name'] !== $before['name'] || $after['displayName'] !== $before['displayName']) {
+                $this->repository()->updateMembership($organization->id, $userId, [
+                    'external_id' => $after['externalId'],
+                    'profile'     => $this->profileFrom($after),
+                ]);
+                $changed[] = 'profile';
+            }
+
+            if ($after['email'] !== null && $after['email'] !== $before['email']) {
+                if ($managed) {
+                    $this->changeEmail($user, $after['email']);
+                    $changed[] = 'email';
+                } else {
+                    $ignoredEmailChange = true;
+                }
+            }
+
+            if ($after['active'] !== $before['active']) {
+                $status = $after['active'] ? OrganizationMembership::STATUS_ACTIVE : OrganizationMembership::STATUS_SUSPENDED;
+
+                try {
+                    $this->repository()->setStatus($organization->id, $userId, $status);
+                } catch (OrganizationException $e) {
+                    throw $this->fromDomain($e);
+                }
+
+                if (! $after['active'] && $managed) {
+                    $this->terminateSessions($user);
+                }
+            }
+
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
+        } catch (Throwable $e) {
+            $db->transRollback();
+
+            throw $e;
         }
 
+        if ($ignoredEmailChange) {
+            $this->audit(self::AUDIT_CHANGE_IGNORED, $organization, $userId, ['attribute' => 'email']);
+        }
         if ($after['active'] !== $before['active']) {
-            $status = $after['active'] ? OrganizationMembership::STATUS_ACTIVE : OrganizationMembership::STATUS_SUSPENDED;
-
-            try {
-                $this->repository()->setStatus($organization->id, $userId, $status);
-            } catch (OrganizationException $e) {
-                throw $this->fromDomain($e);
-            }
-
-            if (! $after['active'] && $managed) {
-                $this->terminateSessions($user);
-            }
             $this->audit($after['active'] ? self::AUDIT_USER_ACTIVATED : self::AUDIT_USER_SUSPENDED, $organization, $userId, ['managed' => $managed]);
             Events::trigger($after['active'] ? 'scim-user-reactivated' : 'scim-user-deactivated', $organization, $user, $managed);
         }
@@ -539,7 +561,9 @@ class ScimProvisioner implements ScimProvisionerInterface
     {
         $users = $this->users();
         $db    = Database::connect(setting('Auth.DBGroup'));
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             $user = $users->createUserEntity([
@@ -551,7 +575,9 @@ class ScimProvisioner implements ScimProvisionerInterface
             $user = $users->findById($users->getInsertID()) ?? throw new LogicException('The provisioned account could not be read back.');
             $users->addToDefaultGroup($user);
             $this->repository()->addMember($organization->id, (int) $user->id, $role, $options + ['managed' => true, 'managed_source' => OrganizationMembership::SOURCE_SCIM]);
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 
@@ -593,6 +619,24 @@ class ScimProvisioner implements ScimProvisionerInterface
         }
 
         $identities->builder()->where('id', $identity->id)->update(['secret' => strtolower($email)]);
+    }
+
+    /**
+     * Never alter the global sign-in of an account shared across organizations.
+     */
+    protected function canManageGlobalAccount(OrganizationMembership $membership): bool
+    {
+        if (! $membership->isManaged()) {
+            return false;
+        }
+
+        foreach ($this->repository()->membershipsForUser($membership->user_id) as $other) {
+            if ($other->organization_id !== $membership->organization_id) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

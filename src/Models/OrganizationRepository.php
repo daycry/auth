@@ -111,7 +111,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
         }
 
         $db = $this->db();
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             $id = $this->organizations()->insert([
@@ -122,7 +124,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
             if ($owner instanceof User) {
                 $this->insertMembership((int) $id, (int) $owner->id, OrganizationRoles::OWNER, []);
             }
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (DatabaseException|FrameworkDatabaseException $e) {
             $db->transRollback();
 
@@ -324,7 +328,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
     {
         $organization = $this->requireOrganization($organizationId);
         $db           = $this->db();
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             $this->lockOrganization($organizationId);
@@ -336,7 +342,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
                 }
             }
             $this->memberships()->delete($membership->id);
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 
@@ -391,7 +399,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
         $lifetime = max(60, (int) (setting('AuthOrganizations.invitationLifetime') ?? WEEK));
 
         $db = $this->db();
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             // A new invitation replaces the previous pending one for the address.
@@ -410,7 +420,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
                 'invited_by'      => $actorId,
                 'expires_at'      => Time::now()->addSeconds($lifetime)->toDateTimeString(),
             ]);
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 
@@ -457,7 +469,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
 
         $organization = $this->requireOrganization($invitation->organization_id);
         $db           = $this->db();
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             // Single use: only one request can flip accepted_at.
@@ -474,7 +488,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
             if (! $existing instanceof OrganizationMembership) {
                 $this->insertMembership($organization->id, (int) $user->id, $invitation->role, []);
             }
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 
@@ -515,7 +531,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
     public function eraseUser(int $userId, ?string $email): void
     {
         $db = $this->db();
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             foreach ($this->membershipsForUser($userId) as $membership) {
@@ -538,7 +556,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
             if ($email !== '') {
                 $this->invitations()->where('email', $email)->delete();
             }
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 
@@ -558,7 +578,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
     protected function guardedChange(int $organizationId, int $userId, ?int $actorId, bool $grantsOwner, callable $losesOwner, array $changes): OrganizationMembership
     {
         $db = $this->db();
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             $this->lockOrganization($organizationId);
@@ -568,7 +590,9 @@ class OrganizationRepository implements OrganizationRepositoryInterface
                 throw OrganizationException::lastOwner();
             }
             $this->memberships()->update($membership->id, $changes);
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 

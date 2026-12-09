@@ -41,6 +41,22 @@ final class SecurityRatesTest extends TestCase
         $this->assertContains('rates:auth', $routes->getFiltersForRoute('register', 'POST'));
     }
 
+    public function testOidcMachineRoutesUseTheirOwnRateProfile(): void
+    {
+        setting('AuthIdentityProvider.enabled', true);
+        $routes = service('routes');
+        $routes->resetRoutes();
+        (new Auth(config('Auth')))->routes($routes);
+
+        $this->assertSame(['rates:oidc'], $routes->getFiltersForRoute('oauth2/token', 'POST'));
+        $this->assertSame(['rates:oidc'], $routes->getFiltersForRoute('oauth2/userinfo', 'GET'));
+        $this->assertSame(['rates:auth'], $routes->getFiltersForRoute('oauth2/authorize', 'GET'));
+
+        $routes->resetRoutes();
+        (new Auth(config('Auth')))->routes($routes, ['routeFilters' => ['oidc' => false]]);
+        $this->assertSame([], $routes->getFiltersForRoute('oauth2/token', 'POST'));
+    }
+
     public function testIpv6AddressesWithinOnePrefixShareTheLimit(): void
     {
         $this->assertSame($this->key('2001:db8:1:2::1'), $this->key('2001:db8:1:2:ffff::2'));

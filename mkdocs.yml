@@ -114,6 +114,7 @@ validation:
 exclude_docs: |
   superpowers/
   memory/
+  knowledge/
   roadmap/
   README.md
 
@@ -138,14 +139,30 @@ nav:
       - TOTP 2FA: 10-totp-2fa.md
       - WebAuthn / Passkeys: 15-webauthn.md
       - Device Sessions: 11-device-sessions.md
+      - HMAC Request Signing: 21-hmac-authentication.md
+      - SMS Two-Factor Authentication: 22-sms-2fa.md
+      - LDAP and Active Directory: 23-ldap.md
   - Controllers & Filters:
       - Filters: 04-filters.md
       - Controllers: 05-controllers.md
   - Authorization & Logging:
       - Authorization: 06-authorization.md
       - Logging: 07-logging.md
+  - Identity and Integrations:
+      - Organizations: 32-organizations.md
+      - Enterprise SSO: 33-enterprise-sso.md
+      - SCIM Provisioning: 34-scim.md
+      - OpenID Connect Provider: 35-oidc-provider.md
+      - OIDC Relying Party Logout: 31-oidc-logout.md
+      - Token Introspection: 29-token-introspection.md
+      - DPoP: 30-dpop.md
+      - Webhooks: 28-webhooks.md
   - Compliance & Operations:
       - Audit & Compliance: 13-audit-and-compliance.md
+      - CAPTCHA: 24-captcha.md
+      - Consent and Terms: 25-consent.md
+      - Administrator Impersonation: 26-impersonation.md
+      - Audit Integrity: 27-audit-integrity.md
       - CLI Commands: 14-cli-commands.md
   - Reference:
       - Extending: 16-extending.md

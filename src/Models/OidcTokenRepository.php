@@ -240,14 +240,23 @@ class OidcTokenRepository implements OidcTokenRepositoryInterface
     {
         $now     = $this->at(0);
         $builder = $this->codes->builder();
-        $builder->where('expires_at <', $now)->delete();
-        $count = $builder->db()->affectedRows();
+        $count   = 0;
+        if ($builder->db()->tableExists($builder->getTable())) {
+            if (! $builder->where('expires_at <=', $now)->delete()) {
+                throw new DatabaseException('Expired OIDC authorization codes could not be purged.');
+            }
+            $count = $builder->db()->affectedRows();
+        }
 
         // Rotated tokens are kept until their family expires: a replay of an
         // old token must still be recognised and revoke the family.
         $builder = $this->refreshTokens->builder();
-        $builder->where('family_expires_at <', $now)->delete();
-        $count += $builder->db()->affectedRows();
+        if ($builder->db()->tableExists($builder->getTable())) {
+            if (! $builder->where('family_expires_at <=', $now)->delete()) {
+                throw new DatabaseException('Expired OIDC refresh tokens could not be purged.');
+            }
+            $count += $builder->db()->affectedRows();
+        }
 
         return $count;
     }

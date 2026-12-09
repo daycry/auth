@@ -244,6 +244,6 @@ final class CaptchaFilterTest extends DatabaseTestCase
 
         $this->post('login', ['cf-turnstile-response' => 'secret-token']);
 
-        $this->assertSame(['login', CaptchaVerifierInterface::LOW_SCORE], $captured->getArrayCopy());
+        $this->assertSame(['login', CaptchaVerifierInterface::LOW_SCORE], iterator_to_array($captured));
     }
 }

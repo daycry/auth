@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			rawMessage: 'Call to internal function emailer().'
-			identifier: function.internal
-			count: 1
-			path: src/Authentication/Actions/AbstractAction.php
-
-		-
 			rawMessage: 'Unsafe usage of new static() in abstract class Daycry\Auth\Authentication\Authenticators\Base in static method instance().'
 			identifier: new.staticInAbstractClassStaticMethod
 			count: 1
@@ -17,12 +11,6 @@ parameters:
 			identifier: new.static
 			count: 1
 			path: src/Authentication/Authenticators/Base.php
-
-		-
-			rawMessage: 'Parameter #1 $name of function config expects a valid class string, ''JWT'' given.'
-			identifier: codeigniter.configArgumentType
-			count: 2
-			path: src/Authentication/JWT/Adapters/DaycryJWTAdapter.php
 
 		-
 			rawMessage: 'Return type (int|string|null) of method Daycry\Auth\Collectors\Auth::getBadgeValue() should be covariant with return type (int|null) of method CodeIgniter\Debug\Toolbar\Collectors\BaseCollector::getBadgeValue()'
@@ -85,120 +73,6 @@ parameters:
 			path: src/Commands/DiscoverCommand.php
 
 		-
-			rawMessage: 'Call to function is_object() with Daycry\Auth\Entities\DeviceSession will always evaluate to true.'
-			identifier: function.alreadyNarrowedType
-			count: 9
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: 'Call to function is_object() with Daycry\Auth\Entities\UserIdentity will always evaluate to true.'
-			identifier: function.alreadyNarrowedType
-			count: 10
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'created_at' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 2
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'device_name' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'expires' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'id' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'ip_address' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'last_active' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'last_used_at' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'logged_out_at' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'name' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'revoked_at' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'secret' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 2
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'secret2' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'session_id' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'trusted_until' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'type' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'user_agent' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
-			rawMessage: Offset 'uuid' on *NEVER* on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/GdprCommand.php
-
-		-
 			rawMessage: 'Parameter #2 $params (list<string>) of method Daycry\Auth\Controllers\ActionController::_remap() should be contravariant with parameter $params (mixed) of method Daycry\Auth\Controllers\BaseAuthController::_remap()'
 			identifier: method.childParameterType
 			count: 1
@@ -253,16 +127,22 @@ parameters:
 			path: src/Libraries/Oauth/OauthManager.php
 
 		-
-			rawMessage: 'Call to internal function emailer().'
-			identifier: function.internal
+			rawMessage: 'Direct assignment of string to $_SERVER[''REQUEST_URI''] is not allowed.'
+			identifier: codeigniter.superglobalsOffsetAssign
 			count: 1
-			path: src/Libraries/SecurityNotifier.php
+			path: src/Libraries/Sso/SamlServiceProvider.php
 
 		-
-			rawMessage: 'Call to internal function emailer().'
-			identifier: function.internal
+			rawMessage: 'Direct unset of $_SERVER[''QUERY_STRING''] is not allowed.'
+			identifier: codeigniter.superglobalsOffsetUnset
+			count: 2
+			path: src/Libraries/Sso/SamlServiceProvider.php
+
+		-
+			rawMessage: 'Direct unset of $_SERVER[''REQUEST_URI''] is not allowed.'
+			identifier: codeigniter.superglobalsOffsetUnset
 			count: 1
-			path: src/Libraries/TokenEmailSender.php
+			path: src/Libraries/Sso/SamlServiceProvider.php
 
 		-
 			rawMessage: '''
@@ -302,15 +182,6 @@ parameters:
 
 		-
 			rawMessage: '''
-				Call to deprecated method createJwtRefreshToken() of class Daycry\Auth\Models\UserIdentityModel:
-				Use JwtTokenRepository::createRefreshToken() instead.
-			'''
-			identifier: method.deprecated
-			count: 1
-			path: src/Models/JwtTokenRepository.php
-
-		-
-			rawMessage: '''
 				Call to deprecated method getJwtRefreshToken() of class Daycry\Auth\Models\UserIdentityModel:
 				Use JwtTokenRepository::getRefreshToken() instead.
 			'''
@@ -343,10 +214,40 @@ parameters:
 			path: tests/Authentication/Actions/Email2FATest.php
 
 		-
+			rawMessage: 'Call to method setCookie() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
+			identifier: method.internalClass
+			count: 1
+			path: tests/Authentication/Actions/Sms2FATest.php
+
+		-
+			rawMessage: 'Call to method unsetCookie() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
+			identifier: method.internalClass
+			count: 1
+			path: tests/Authentication/Actions/Sms2FATest.php
+
+		-
 			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
 			identifier: staticMethod.internal
 			count: 5
 			path: tests/Authentication/Actions/Totp2FATest.php
+
+		-
+			rawMessage: 'Call to method cookie() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
+			identifier: method.internalClass
+			count: 1
+			path: tests/Authentication/Actions/TrustedDeviceTest.php
+
+		-
+			rawMessage: 'Call to method setCookie() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
+			identifier: method.internalClass
+			count: 2
+			path: tests/Authentication/Actions/TrustedDeviceTest.php
+
+		-
+			rawMessage: 'Call to method unsetCookie() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
+			identifier: method.internalClass
+			count: 1
+			path: tests/Authentication/Actions/TrustedDeviceTest.php
 
 		-
 			rawMessage: PHPDoc tag @var for variable $authenticator contains unknown class Tests\Authentication\Authenticators\AccessTokens.
@@ -421,10 +322,28 @@ parameters:
 			path: tests/Authentication/Filters/ForcePasswordResetTest.php
 
 		-
+			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Authentication/Filters/HmacFilterTest.php
+
+		-
+			rawMessage: 'Call to method setServer() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
+			identifier: method.internalClass
+			count: 2
+			path: tests/Authentication/Filters/HmacFilterTest.php
+
+		-
 			rawMessage: 'Call to method PHPUnit\Framework\Assert::assertIsString() with string will always evaluate to true.'
 			identifier: method.alreadyNarrowedType
 			count: 1
 			path: tests/Authentication/JWT/DaycryJWTAdapterTest.php
+
+		-
+			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Authentication/LdapLoginTest.php
 
 		-
 			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
@@ -484,6 +403,30 @@ parameters:
 			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
 			identifier: staticMethod.internal
 			count: 1
+			path: tests/Commands/OidcCommandTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Commands/OidcCommandTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Commands/OrganizationCommandTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Commands/OrganizationCommandTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
 			path: tests/Commands/PurgeCommandTest.php
 
 		-
@@ -515,6 +458,18 @@ parameters:
 			identifier: staticMethod.internal
 			count: 1
 			path: tests/Commands/SetupTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Commands/TokensCommandHmacTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 2
+			path: tests/Commands/TokensCommandHmacTest.php
 
 		-
 			rawMessage: '''
@@ -595,10 +550,52 @@ parameters:
 			path: tests/Controllers/BaseAuthControllerTest.php
 
 		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Controllers/Integrations/OidcLogoutTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Controllers/Integrations/OidcLogoutTest.php
+
+		-
+			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Controllers/LdapManagedPasswordTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 2
+			path: tests/Controllers/LdapManagedPasswordTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 3
+			path: tests/Controllers/LdapManagedPasswordTest.php
+
+		-
 			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
 			identifier: staticMethod.internal
 			count: 1
 			path: tests/Controllers/OauthControllerTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Controllers/SingleFactorPasswordProfileTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 4
+			path: tests/Controllers/SingleFactorPasswordProfileTest.php
 
 		-
 			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
@@ -763,6 +760,18 @@ parameters:
 			path: tests/Libraries/OauthManagerTest.php
 
 		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Libraries/Webhooks/WebhookDispatcherTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Libraries/Webhooks/WebhookDispatcherTest.php
+
+		-
 			rawMessage: '''
 				Call to deprecated method deleteAccessToken() of class Daycry\Auth\Models\AccessTokenRepository:
 				Use softRevokeAccessToken() for soft-revocation via revoked_at.
@@ -850,6 +859,18 @@ parameters:
 			path: tests/Services/AttemptHandlerTest.php
 
 		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 2
+			path: tests/Services/AuditHashChainTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 2
+			path: tests/Services/AuditHashChainTest.php
+
+		-
 			rawMessage: 'Call to method PHPUnit\Framework\Assert::assertInstanceOf() with ''CodeIgniter\\HTTP\\ResponseInterface'' and CodeIgniter\HTTP\ResponseInterface will always evaluate to true.'
 			identifier: method.alreadyNarrowedType
 			count: 5
@@ -884,6 +905,18 @@ parameters:
 			identifier: staticMethod.internal
 			count: 1
 			path: tests/Services/UserAnonymizerTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::resetInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Sso/SsoConnectionRepositoryTest.php
+
+		-
+			rawMessage: 'Call to internal static method Daycry\Auth\Commands\BaseCommand::setInputOutput() from outside its root namespace Daycry.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/Sso/SsoConnectionRepositoryTest.php
 
 		-
 			rawMessage: 'Call to method PHPUnit\Framework\Assert::assertInstanceOf() with ''Daycry\\Encryption\\Encryption'' and Daycry\Encryption\Encryption will always evaluate to true.'
@@ -986,6 +1019,12 @@ parameters:
 			identifier: return.internalClass
 			count: 1
 			path: tests/_support/FilterTestCase.php
+
+		-
+			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
+			identifier: staticMethod.internal
+			count: 1
+			path: tests/_support/Oidc/OidcFeatureTestCase.php
 
 		-
 			rawMessage: 'Return type of method Tests\Support\SelfServiceTestCase::actingAs() has typehint with internal class Tests\Support\SelfServiceTestCase.'

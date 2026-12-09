@@ -38,7 +38,7 @@ use Throwable;
 class PurgeCommand extends BaseCommand
 {
     protected $name        = 'auth:purge';
-    protected $description = 'Purge expired remember-me tokens and old terminated device sessions.';
+    protected $description = 'Purge expired remember-me and OIDC records, and old terminated device sessions.';
     protected $usage       = 'auth:purge [--days <n>]';
 
     /**
@@ -65,6 +65,7 @@ class PurgeCommand extends BaseCommand
             model(RememberModel::class)->purgeOldRememberTokens();
             model(DeviceSessionModel::class)->purgeOldSessions($days);
             $this->purgeOidcSessions($days);
+            $oidcRecords = service('oidcTokenRepository')->purgeExpired();
 
             $loginDays = (int) ($params['logins'] ?? setting('AuthSecurity.loginRetentionDays') ?? 0);
             $auditDays = (int) ($params['audit'] ?? setting('AuthSecurity.auditRetentionDays') ?? 0);
@@ -81,6 +82,9 @@ class PurgeCommand extends BaseCommand
                 'Purged expired remember-me tokens and terminated device sessions older than ' . $days . ' days.',
                 'green',
             );
+            if ($oidcRecords > 0) {
+                $this->write(sprintf('Purged %d expired OIDC authorization code and refresh token records.', $oidcRecords));
+            }
 
             return 0;
         } catch (Throwable $e) {
@@ -91,9 +95,8 @@ class PurgeCommand extends BaseCommand
     }
 
     /**
-     * OIDC back-channel sessions ended, or started, more than $days ago. Browser
-     * sessions do not outlive `Config\Session::$expiration`, so an older row
-     * no longer protects a live session. Skipped until the table is migrated.
+     * Purges old ended sessions and active rows past the absolute session limit.
+     * An idle timeout alone does not bound the age of an active session.
      */
     protected function purgeOidcSessions(int $days): void
     {
@@ -103,8 +106,17 @@ class PurgeCommand extends BaseCommand
             return;
         }
 
-        $cutoff = Time::now()->subDays($days)->format('Y-m-d H:i:s');
-        $model->builder()->groupStart()->where('logged_out_at <', $cutoff)->orWhere('created_at <', $cutoff)->groupEnd()->delete();
+        $now    = Time::now();
+        $cutoff = $now->subDays($days)->format('Y-m-d H:i:s');
+        $builder->groupStart()->where('logged_out_at <', $cutoff);
+        $absoluteTimeout = (int) (setting('Auth.sessionConfig')['absoluteTimeout'] ?? 0);
+        if ($absoluteTimeout > 0) {
+            $builder->orGroupStart()->where('logged_out_at')->where('created_at <', $cutoff)
+                ->where('created_at <', $now->subSeconds($absoluteTimeout)->format('Y-m-d H:i:s'))->groupEnd();
+        }
+        if (! $builder->groupEnd()->delete()) {
+            throw new RuntimeException('OIDC session retention could not delete expired records.');
+        }
     }
 
     /**

@@ -254,6 +254,11 @@ class Session extends Base implements AuthenticatorInterface
         // LDAP / Active Directory accounts are verified by the directory.
         $ldapResult = $this->checkLdapCredentials($credentials, (string) $givenPassword, $user);
         if ($ldapResult instanceof Result) {
+            $ldapUser = $ldapResult->extraInfo();
+            if ($ldapResult->isOK() && $ldapUser instanceof User) {
+                return $this->ssoEnforcement($ldapUser->getEmail()) ?? $ldapResult;
+            }
+
             return $ldapResult;
         }
 
@@ -629,6 +634,8 @@ class Session extends Base implements AuthenticatorInterface
 
             return;
         }
+
+        service('oidcLogoutManager')->forgetCurrentSession();
 
         // Terminate the device session record if tracking is enabled
         if ($this->tracksDeviceSessions()) {

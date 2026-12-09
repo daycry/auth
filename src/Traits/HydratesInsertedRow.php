@@ -13,8 +13,10 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Traits;
 
+use CodeIgniter\Database\Exceptions\DatabaseException as DriverException;
 use CodeIgniter\Entity\Entity;
 use Daycry\Auth\Exceptions\DatabaseException;
+use Throwable;
 
 /**
  * Inserts a row and returns it as the model's entity WITHOUT reading it back.
@@ -72,7 +74,16 @@ trait HydratesInsertedRow
     {
         $this->capturedInsertRow = null;
 
-        $id = $this->insert($row, true);
+        try {
+            $id = $this->insert($row, true);
+        } catch (Throwable $e) {
+            if (! $e instanceof DriverException) {
+                throw $e;
+            }
+
+            // Driver messages may include bound values or the original SQL.
+            throw new DatabaseException(sprintf('Insert into "%s" failed (database error %s)', $this->table, $e->getCode()));
+        }
 
         if ($id === false || $id === 0 || $id === '0' || $id === '') {
             throw new DatabaseException($this->describeInsertFailure());
@@ -106,15 +117,15 @@ trait HydratesInsertedRow
     {
         $parts = [];
 
-        foreach ($this->errors() as $field => $message) {
-            $parts[] = $field . ': ' . $message;
+        foreach (array_keys($this->validation?->getErrors() ?? []) as $field) {
+            $parts[] = $field . ': validation failed';
         }
 
         if ($parts === []) {
             $error = $this->db->error();
 
-            if ((int) ($error['code'] ?? 0) !== 0) {
-                $parts[] = $error['code'] . ', ' . $error['message'];
+            if ((string) ($error['code'] ?? '0') !== '0') {
+                $parts[] = 'database error ' . $error['code'];
             }
         }
 

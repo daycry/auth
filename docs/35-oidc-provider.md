@@ -234,8 +234,15 @@ family; an access token is denylisted (cache) until it expires.
 
 Refresh tokens are also revoked when the user is banned, changes password
 (`User::revokeIssuedTokens()`), removes the app from *Connected apps*, or the
-client is revoked. Expired rows can be removed with
-`service('oidcTokenRepository')->purgeExpired()`.
+client is revoked. Schedule `php spark auth:purge` to remove expired
+codes and refresh token families. Rotated tokens remain available for reuse
+detection until their family expires.
+
+The token, revocation and UserInfo routes use `rates:oidc` with
+`AuthIdentityProvider::$endpointRequestsPerMinute` (default 120 per route,
+HTTP method and client IP or IPv6 /64). `429` responses include `Retry-After`.
+The browser authorization and consent routes retain the regular auth limits.
+See the [OpenAPI contract](openapi.json) for the endpoint parameters.
 
 ## Claims
 

@@ -29,6 +29,11 @@ class OidcAppsController extends BaseAuthController
         return [];
     }
 
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return $method === 'revoke';
+    }
+
     protected function enabled(): bool
     {
         return (bool) (setting('AuthIdentityProvider.enabled') ?? false);

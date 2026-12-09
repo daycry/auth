@@ -478,11 +478,19 @@ class Auth extends BaseConfig
     /**
      * Filters applied to generated route groups. Set a group to false to opt
      * out, or pass routeFilters to auth()->routes() for a local override.
+     * A group override takes precedence over a named route and the wildcard.
      * The auth mode limits each client network and route independently.
      *
      * @var array<string, false|list<string>|string>
      */
-    public array $routeFilters = ['*' => 'rates:auth', 'scim' => false];
+    public array $routeFilters = [
+        '*'                  => 'rates:auth',
+        'scim'               => false,
+        'oidc-token'         => 'rates:oidc',
+        'oidc-revoke'        => 'rates:oidc',
+        'oidc-userinfo'      => 'rates:oidc',
+        'oidc-userinfo-post' => 'rates:oidc',
+    ];
 
     public array $routes = [
         'register' => [

@@ -292,8 +292,10 @@ final class OidcLogoutTest extends DatabaseTestCase
         $this->oidcLogin();
         auth()->logout();
         $this->oidcLogin('op-sub-3', 'op-sid-3');
-        $this->db->table($this->tables['oidc_sessions'])->where('sid', 'op-sid-1')
-            ->update(['created_at' => date('Y-m-d H:i:s', time() - 40 * 86400)]);
+        $old = date('Y-m-d H:i:s', time() - 40 * 86400);
+        $this->db->table($this->tables['oidc_sessions'])->update(['created_at' => $old]);
+        $this->dontSeeInDatabase($this->tables['oidc_sessions'], ['sid' => 'op-sid-1', 'logged_out_at' => null]);
+        $this->db->table($this->tables['oidc_sessions'])->where('sid', 'op-sid-1')->update(['logged_out_at' => $old]);
 
         PurgeCommand::setInputOutput(new MockInputOutput());
         command('auth:purge');

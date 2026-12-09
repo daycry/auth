@@ -224,7 +224,7 @@ class Auth
                             ? ['as' => $params[3]]
                             : [];
                         if (is_array($routeFilters)) {
-                            $filter = $routeFilters[$name] ?? $routeFilters['*'] ?? null;
+                            $filter = $routeFilters[$name] ?? $routeFilters[$params[3] ?? ''] ?? $routeFilters['*'] ?? null;
                             if ($filter !== false && $filter !== null && $filter !== []) {
                                 $options['filter'] = $filter;
                             }

@@ -323,6 +323,24 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->seeInDatabase($this->tables['audit_logs'], ['event_type' => ScimProvisioner::AUDIT_CHANGE_IGNORED]);
     }
 
+    public function testManagedAccountSharedWithAnotherOrganizationKeepsGlobalSignIn(): void
+    {
+        $managed = $this->createUser('shared@acme.test');
+        $this->createUser('shared@acme.test', [], $this->otherToken);
+
+        $updated = $this->json($this->patch($managed['id'], [
+            ['op' => 'replace', 'path' => 'userName', 'value' => 'renamed@acme.test'],
+            ['op' => 'replace', 'path' => 'active', 'value' => false],
+        ]), 200);
+        $this->assertSame('shared@acme.test', $updated['userName']);
+        $this->assertFalse($updated['active']);
+
+        $other = $this->json($this->scim('get', 'scim/v2/Users/' . $managed['id'], null, $this->otherToken), 200);
+        $this->assertSame('shared@acme.test', $other['userName']);
+        $this->assertTrue($other['active']);
+        $this->assertSame(0, (int) $this->userByUuid($managed['id'])->token_version);
+    }
+
     public function testPatchSemanticsAndProfileAttributes(): void
     {
         $resource = $this->createUser('ann@acme.test');
@@ -341,6 +359,21 @@ final class ScimControllerTest extends DatabaseTestCase
         $removed = $this->json($this->patch($resource['id'], [['op' => 'remove', 'path' => 'displayName'], ['op' => 'remove', 'path' => 'externalId']]), 200);
         $this->assertArrayNotHasKey('displayName', $removed);
         $this->assertArrayNotHasKey('externalId', $removed);
+    }
+
+    public function testRejectedUserPatchRollsBackEarlierProfileChanges(): void
+    {
+        $managed = $this->createUser('managed@acme.test');
+        $this->userWithEmail('taken@acme.test');
+
+        $this->scimError($this->patch($managed['id'], [
+            ['op' => 'replace', 'path' => 'displayName', 'value' => 'Partial update'],
+            ['op' => 'replace', 'path' => 'userName', 'value' => 'taken@acme.test'],
+        ]), 409, 'uniqueness');
+
+        $current = $this->json($this->scim('get', 'scim/v2/Users/' . $managed['id']), 200);
+        $this->assertSame('managed@acme.test', $current['userName']);
+        $this->assertArrayNotHasKey('displayName', $current);
     }
 
     public function testMalformedPatchRequests(): void

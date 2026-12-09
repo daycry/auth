@@ -156,10 +156,11 @@ locally first.
 
 ## Retention
 
-`php spark auth:purge` deletes provider-session rows that ended — or started —
-more than `--days` (default 30) days ago. A browser session older than that
-loses its row and is signed out on its next request (fail-closed), so keep
-`--days` above your longest session lifetime.
+`php spark auth:purge` deletes provider-session rows that ended more than
+`--days` (default 30) days ago. It also deletes older active rows once their
+age exceeds the configured absolute authentication session timeout. With
+no absolute timeout, active rows are retained so the provider can still
+end their sessions.
 
 ## Extending
 

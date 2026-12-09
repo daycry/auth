@@ -59,6 +59,14 @@ class OrganizationController extends BaseAuthController
     }
 
     /**
+     * Organization administration and membership changes require the real user.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return in_array($method, ['create', 'update', 'delete', 'changeRole', 'removeMember', 'invite', 'revokeInvitation', 'acceptInvitation'], true);
+    }
+
+    /**
      * GET organizations: the signed-in user's organizations and roles.
      */
     public function index(): ResponseInterface

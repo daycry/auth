@@ -16,6 +16,7 @@ namespace Tests\Commands;
 use CodeIgniter\Events\Events;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Commands\PurgeCommand;
+use Daycry\Auth\Entities\OidcRefreshToken;
 use Daycry\Auth\Entities\User as UserEntity;
 use Daycry\Auth\Models\AuditLogModel;
 use Daycry\Auth\Models\DeviceSessionModel;
@@ -98,6 +99,28 @@ final class PurgeCommandTest extends DatabaseTestCase
         // A non-expired remember token and a recently-terminated session survive.
         $this->seeInDatabase($this->tables['remember_tokens'], ['selector' => 'valid-selector']);
         $this->seeInDatabase($this->tables['device_sessions'], ['session_id' => 'recent-session']);
+    }
+
+    public function testPurgeRemovesExpiredOidcRecords(): void
+    {
+        $user   = $this->makeUser();
+        $uri    = 'https://client.example.com/callback';
+        $client = service('oidcClientRepository')->create('Test client', [$uri])['client'];
+        $tokens = service('oidcTokenRepository');
+        $tokens->createAuthorizationCode((int) $client->id, (int) $user->id, $uri, ['openid'], null, null, null, [], 60);
+        $tokens->createRefreshToken((int) $client->id, (int) $user->id, ['openid'], null, [], 60, 120);
+        $valid = $tokens->createRefreshToken((int) $client->id, (int) $user->id, ['openid'], null, [], 60, 120);
+        $this->db->table($this->tables['oidc_authorization_codes'])->update(['expires_at' => '2000-01-01 00:00:00']);
+        $this->db->table($this->tables['oidc_refresh_tokens'])->where('token_hash !=', hash('sha256', $valid['token']))
+            ->update(['family_expires_at' => '2000-01-01 00:00:00']);
+
+        $this->setMockIo();
+        command('auth:purge');
+
+        $this->assertStringContainsString('Purged 2 expired OIDC', $this->io->getOutputs());
+        $this->assertSame(0, $this->db->table($this->tables['oidc_authorization_codes'])->countAllResults());
+        $this->assertSame(1, $this->db->table($this->tables['oidc_refresh_tokens'])->countAllResults());
+        $this->assertInstanceOf(OidcRefreshToken::class, $tokens->findRefreshToken($valid['token']));
     }
 
     public function testConfiguredRetentionPurgesOnlyOldLoginAndAuditRows(): void

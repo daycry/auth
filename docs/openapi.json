@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Daycry Auth browser and JSON forms",
+    "title": "Daycry Auth API and browser flows",
     "version": "1.0.0",
-    "description": "Session-cookie authentication. Send Accept: application/json and a JSON or form body. Mutations require the application CSRF header/token. HTML clients retain redirects. Route prefixes are application-configurable."
+    "description": "Session-cookie authentication. Send Accept: application/json and a JSON or form body. Mutations require the application CSRF header/token. HTML clients retain redirects. Route prefixes are application-configurable. The optional OpenID Connect provider uses its own client and bearer authentication as documented per operation."
   },
   "paths": {
     "/login": {
@@ -1915,6 +1915,794 @@
           }
         }
       }
+    },
+    "/.well-known/openid-configuration": {
+      "get": {
+        "operationId": "oidcDiscovery",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Read the issuer metadata",
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "OpenID Provider configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/jwks": {
+      "get": {
+        "operationId": "oidcJwks",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Read public signing keys",
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "Public JSON Web Key Set",
+            "content": {
+              "application/jwk-set+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "keys"
+                  ],
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/authorize": {
+      "get": {
+        "operationId": "oidcAuthorize",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Request an authorization code",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_age",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "login_hint",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Use response_type=code, include openid in scope, and use PKCE with S256. Consent or a fresh sign-in may be required.",
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Redirect to the sign-in flow or registered client"
+          },
+          "400": {
+            "description": "Invalid browser request",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/authorize/resume/{id}": {
+      "get": {
+        "operationId": "oidcResume",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Continue an authorization request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Redirect to the sign-in flow or registered client"
+          },
+          "400": {
+            "description": "Invalid browser request",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/authorize/consent": {
+      "post": {
+        "operationId": "oidcConsent",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Decide on an authorization request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Requires the application session cookie and CSRF token.",
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Redirect to the sign-in flow or registered client"
+          },
+          "400": {
+            "description": "Invalid browser request",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/token": {
+      "post": {
+        "operationId": "oidcToken",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Exchange a code or rotate a refresh token",
+        "security": [
+          {
+            "oidcClientBasic": []
+          },
+          {}
+        ],
+        "description": "Use client_secret_basic where registered. Clients registered for client_secret_post send their credentials in the form. Public clients send their client ID and use PKCE to exchange a code.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "enum": [
+                      "authorization_code",
+                      "refresh_token"
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "code_verifier": {
+                    "type": "string"
+                  },
+                  "redirect_uri": {
+                    "type": "string"
+                  },
+                  "refresh_token": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "grant_type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "Issued tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Client authentication failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Endpoint rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/userinfo": {
+      "get": {
+        "operationId": "oidcUserInfo",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Read granted identity claims",
+        "security": [
+          {
+            "oidcAccessToken": []
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "Subject and granted claims",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Endpoint rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "oidcUserInfoPost",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Read granted identity claims",
+        "security": [
+          {
+            "oidcAccessToken": []
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "Subject and granted claims",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Endpoint rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/revoke": {
+      "post": {
+        "operationId": "oidcRevoke",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Revoke an access or refresh token",
+        "security": [
+          {
+            "oidcClientBasic": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "token_type_hint": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "Request processed, including unknown tokens"
+          },
+          "400": {
+            "description": "Invalid request or grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Client authentication failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Endpoint rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/logout": {
+      "get": {
+        "operationId": "oidcLogout",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Start relying-party logout",
+        "parameters": [
+          {
+            "name": "id_token_hint",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "post_logout_redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Redirect to the registered post-logout URI"
+          },
+          "400": {
+            "description": "Invalid browser request",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "oidcConfirmLogout",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Confirm logout from the browser",
+        "description": "Requires the application CSRF token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "logout_request": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "logout_request",
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Redirect after the user's decision"
+          },
+          "400": {
+            "description": "Invalid browser request",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/security/apps": {
+      "get": {
+        "operationId": "oidcConnectedApps",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "List user-consented applications",
+        "description": "Requires the application session cookie.",
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/security/apps/{clientId}/revoke": {
+      "post": {
+        "operationId": "oidcRevokeConnectedApp",
+        "tags": [
+          "OpenID Connect provider"
+        ],
+        "summary": "Remove an application grant",
+        "description": "Requires the application session cookie and CSRF token.",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Provider disabled"
+          },
+          "302": {
+            "description": "Return to the list of connected applications"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1964,6 +2752,53 @@
             }
           }
         }
+      },
+      "OidcError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_description": {
+            "type": "string"
+          }
+        }
+      },
+      "OidcTokenResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "scope"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "scope": {
+            "type": "string"
+          },
+          "id_token": {
+            "type": "string"
+          },
+          "refresh_token": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -1976,6 +2811,17 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Personal access token holding the introspection scope"
+      },
+      "oidcClientBasic": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "Confidential client registered for client_secret_basic"
+      },
+      "oidcAccessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token issued by this OpenID Connect provider"
       }
     }
   }

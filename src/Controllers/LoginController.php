@@ -90,9 +90,9 @@ class LoginController extends BaseAuthController
 
         // OIDC: end the provider session too (RP-initiated logout) when the
         // session came from a provider with an endSessionEndpoint.
-        $oidc       = service('oidcLogoutManager');
-        $endSession = auth()->loggedIn() ? $oidc->endSessionRedirect() : null;
-        $oidc->forgetCurrentSession();
+        $endSession = auth()->loggedIn() && ! auth()->isImpersonating()
+            ? service('oidcLogoutManager')->endSessionRedirect()
+            : null;
 
         auth()->logout();
 

@@ -89,15 +89,13 @@ These rules are security critical:
 - `POST Users` for a new e-mail creates a password-less, active account (added
   to `Auth::$defaultGroup`) with a **managed** membership (`managed_source =
   scim`). Its owners sign in through SSO, a magic link or a password reset.
-- Changes to the e-mail are applied **only to managed accounts**. For an
-  unmanaged account they are ignored (the response shows the real address and
-  `scim.unmanaged_change_ignored` is audited).
-- `active=false` suspends the membership. For a **managed** account it also
-  ends every session of the account: device sessions, remember-me cookies,
-  JWTs (token version) and access tokens. Unmanaged accounts keep their
-  sessions (they only lose access to this organization).
-- `DELETE` removes the membership (and, for managed accounts, ends the
-  sessions). It **never deletes or bans an account**.
+- A managed membership can change the global e-mail address when it is the
+  account's only organization membership. Otherwise the response shows the
+  existing address and `scim.unmanaged_change_ignored` is audited.
+- `active=false` suspends the membership, and `DELETE` removes it. Both end
+  device sessions, remember-me cookies, JWTs (token version) and access tokens
+  when the account belongs exclusively to this organization and its membership
+  is managed. Shared and unmanaged accounts retain their global sessions.
 - The last owner of the organization can be neither suspended nor removed
   (`400 mutability`). Owners are never changed through Groups.
 

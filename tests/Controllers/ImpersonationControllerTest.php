@@ -215,6 +215,26 @@ final class ImpersonationControllerTest extends SelfServiceTestCase
         $this->assertNull(session('password_confirmed_at'));
     }
 
+    public function testFederationAndOrganizationChangesAreRefused(): void
+    {
+        setting('AuthIdentityProvider.enabled', true);
+        setting('AuthOrganizations.enabled', true);
+        $this->configure(true);
+        $this->impersonating();
+        $this->withHeaders(['Accept' => 'application/json']);
+
+        foreach ([
+            ['GET', 'oauth2/authorize'],
+            ['POST', 'oauth2/authorize/consent'],
+            ['POST', 'account/security/apps/example/revoke'],
+            ['POST', 'organizations/example/members/customer/role'],
+        ] as [$method, $path]) {
+            $result = $this->withSession()->call($method, $path);
+            $result->assertStatus(403);
+            $this->assertSame('impersonation_forbidden', json_decode($result->getJSON(), true)['code']);
+        }
+    }
+
     public function testReadOnlyOverviewStaysAvailable(): void
     {
         $this->impersonating();

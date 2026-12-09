@@ -74,8 +74,8 @@ class SamlServiceProvider
      */
     public function process(SsoConnection $connection, array $config, string $acsUrl, string $metadataUrl, ?string $requestId): array
     {
-        $server   = service('superglobals');
-        $previous = ['REQUEST_URI' => $server->server('REQUEST_URI'), 'QUERY_STRING' => $server->server('QUERY_STRING')];
+        // php-saml reads these values directly from $_SERVER.
+        $previous = array_intersect_key($_SERVER, ['REQUEST_URI' => true, 'QUERY_STRING' => true]);
 
         try {
             $auth = $this->auth($connection, $config, $acsUrl, $metadataUrl);
@@ -86,13 +86,8 @@ class SamlServiceProvider
         } finally {
             SamlUtils::setBaseURL('');
 
-            foreach ($previous as $key => $value) {
-                if ($value === null) {
-                    $server->unsetServer($key);
-                } else {
-                    $server->setServer($key, $value);
-                }
-            }
+            unset($_SERVER['REQUEST_URI'], $_SERVER['QUERY_STRING']);
+            $_SERVER += $previous;
         }
 
         if ($auth->getErrors() !== [] || ! $auth->isAuthenticated()) {
@@ -118,7 +113,7 @@ class SamlServiceProvider
             'nameIdFormat' => $auth->getNameIdFormat(),
             'attributes'   => $attributes,
             'assertionId'  => $assertionId,
-            'notOnOrAfter' => (int) ($auth->getLastAssertionNotOnOrAfter() ?? (time() + 300)),
+            'notOnOrAfter' => (int) $auth->getLastAssertionNotOnOrAfter() ?: time() + 300,
         ];
     }
 
@@ -218,6 +213,7 @@ class SamlServiceProvider
         SamlUtils::setSelfProtocol($scheme);
         SamlUtils::setSelfHost($host);
         SamlUtils::setSelfPort($port);
-        service('superglobals')->setServer('REQUEST_URI', (string) ($parts['path'] ?? '/'))->unsetServer('QUERY_STRING');
+        $_SERVER['REQUEST_URI'] = (string) ($parts['path'] ?? '/');
+        unset($_SERVER['QUERY_STRING']);
     }
 }

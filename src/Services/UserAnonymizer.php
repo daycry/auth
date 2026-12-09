@@ -16,6 +16,7 @@ namespace Daycry\Auth\Services;
 use CodeIgniter\Database\BaseConnection;
 use Config\Database;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\LoginModel;
@@ -57,7 +58,9 @@ class UserAnonymizer implements UserAnonymizerInterface
         $email  = strtolower((string) $user->email);
 
         $db = Database::connect(setting('Auth.DBGroup'));
-        $db->transException(true)->transStart();
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
         try {
             // First, so a refusal (last owner of an organization that still
@@ -90,7 +93,9 @@ class UserAnonymizer implements UserAnonymizerInterface
                 'password_changed_at' => null,
             ]);
 
-            $db->transComplete();
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
+            }
         } catch (Throwable $e) {
             $db->transRollback();
 

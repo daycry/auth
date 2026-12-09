@@ -13,12 +13,12 @@ declare(strict_types=1);
 
 namespace Tests\Controllers;
 
-use Daycry\Auth\Entities\User;
 use ArrayObject;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Test\FeatureTestTrait;
 use Config\Services;
 use Daycry\Auth\Auth as AuthService;
+use Daycry\Auth\Entities\User;
 use Tests\Support\DatabaseTestCase;
 
 /**

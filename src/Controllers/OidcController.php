@@ -47,6 +47,14 @@ class OidcController extends BaseAuthController
      */
     protected const MAX_PENDING_REQUESTS = 5;
 
+    /**
+     * Only the account owner can authorize a relying party.
+     */
+    protected function refusedWhileImpersonating(string $method): bool
+    {
+        return in_array($method, ['authorize', 'resume', 'consent'], true);
+    }
+
     protected function getValidationRules(): array
     {
         return [];

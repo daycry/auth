@@ -27,6 +27,7 @@ parameters:
 	codeigniter:
 		additionalConfigNamespaces:
 			- CodeIgniter\Settings\Config
+			- Daycry\JWT\Config
 			- Daycry\Auth\Config
 		additionalServices:
 			- CodeIgniter\Settings\Config\Services

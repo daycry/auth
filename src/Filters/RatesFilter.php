@@ -50,9 +50,12 @@ class RatesFilter implements FilterInterface
         $router    = Services::router();
 
         $endpoint = checkEndpoint();
+        $profile  = $arguments[0] ?? null;
 
-        $limit = (int) (service('settings')->get('AuthSecurity.requestLimit') ?? 10);
-        $time  = (int) (service('settings')->get('AuthSecurity.timeLimit') ?? 60);
+        $limit = $profile === 'oidc'
+            ? max(1, (int) (setting('AuthIdentityProvider.endpointRequestsPerMinute') ?? 120))
+            : (int) (service('settings')->get('AuthSecurity.requestLimit') ?? 10);
+        $time = $profile === 'oidc' ? 60 : (int) (service('settings')->get('AuthSecurity.timeLimit') ?? 60);
 
         // Per-route arguments (e.g. `rates:50,MINUTE`) override the global
         // defaults for that route.
@@ -65,18 +68,25 @@ class RatesFilter implements FilterInterface
         }
 
         $limitMethod = service('settings')->get('AuthSecurity.limitMethod') ?? 'ROUTED_URL';
-        if (is_array($arguments) && ($arguments[0] ?? null) === 'auth') {
+        if ($profile === 'auth' || $profile === 'oidc') {
             $limitMethod = 'AUTH_IP';
         }
         $limited_uri = $this->buildLimitedUri($request, $router, $limitMethod);
 
         $ignoreLimits = false;
-        if (auth()->id() !== null) {
+        if ($profile !== 'oidc' && auth()->id() !== null) {
             $ignoreLimits = auth()->user()->ignore_rates ?? false;
         }
 
         // Restrict requests based on the configured method and limits
         if (! $ignoreLimits && $throttler->check(md5($limited_uri), $limit, $time, 1) === false) {
+            if ($profile === 'oidc') {
+                return service('response')->setStatusCode(429)
+                    ->setHeader('Retry-After', (string) max(1, $throttler->getTokenTime()))
+                    ->setHeader('Cache-Control', 'no-store')
+                    ->setJSON(['error' => 'temporarily_unavailable']);
+            }
+
             return service('response')->setStatusCode(
                 429,
                 lang('Auth.throttled', [$throttler->getTokenTime()]), // message
