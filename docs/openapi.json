@@ -785,7 +785,8 @@
                     "token_type": {
                       "type": "string",
                       "enum": [
-                        "Bearer"
+                        "Bearer",
+                        "DPoP"
                       ]
                     }
                   }
@@ -794,7 +795,7 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request, or a DPoP proof error: error=invalid_dpop_proof | use_dpop_nonce (with a DPoP-Nonce header)"
           },
           "401": {
             "description": "Authentication failed or missing"
@@ -853,7 +854,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "description": "RFC 9449 proof JWT (AuthSecurity::$dpop). Required when dpop.required is on, and for refresh tokens bound to a key.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          }
+        ]
       }
     },
     "/auth/jwt/refresh": {
@@ -885,7 +898,8 @@
                     "token_type": {
                       "type": "string",
                       "enum": [
-                        "Bearer"
+                        "Bearer",
+                        "DPoP"
                       ]
                     }
                   }
@@ -894,7 +908,7 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request, or a DPoP proof error: error=invalid_dpop_proof | use_dpop_nonce (with a DPoP-Nonce header)"
           },
           "401": {
             "description": "Authentication failed or missing"
@@ -943,7 +957,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "description": "RFC 9449 proof JWT (AuthSecurity::$dpop). Required when dpop.required is on, and for refresh tokens bound to a key.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          }
+        ]
       }
     },
     "/auth/jwt/logout": {
@@ -1702,6 +1728,193 @@
           }
         }
       }
+    },
+    "/auth/introspect": {
+      "post": {
+        "operationId": "tokenIntrospect",
+        "summary": "RFC 7662 token introspection (opt-in, AuthSecurity::$introspection).",
+        "description": "Machine-to-machine endpoint, CSRF-exempt. Authenticate with HTTP Basic (client id + secret configured as SHA-256) or a personal access token holding the configured scope (default tokens.introspect). Any token that is unknown, expired, revoked or owned by a banned user yields exactly {\"active\": false}. Responses carry Cache-Control: no-store.",
+        "security": [
+          {
+            "introspectionBasic": []
+          },
+          {
+            "introspectionBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "maxLength": 16384,
+                    "description": "Access token (X-API-KEY), JWT access token or JWT refresh token."
+                  },
+                  "token_type_hint": {
+                    "type": "string",
+                    "enum": [
+                      "access_token",
+                      "refresh_token"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Introspection result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "active"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "active": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "active",
+                        "token_type"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "sub": {
+                          "type": "string",
+                          "description": "User UUID"
+                        },
+                        "exp": {
+                          "type": "integer"
+                        },
+                        "iat": {
+                          "type": "integer"
+                        },
+                        "token_type": {
+                          "type": "string",
+                          "enum": [
+                            "Bearer",
+                            "DPoP",
+                            "refresh_token"
+                          ]
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "cnf": {
+                          "type": "object",
+                          "required": [
+                            "jkt"
+                          ],
+                          "properties": {
+                            "jkt": {
+                              "type": "string",
+                              "description": "RFC 7638 thumbprint of the DPoP key"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing token parameter (error=invalid_request)"
+          },
+          "401": {
+            "description": "Caller not authenticated (error=invalid_client, WWW-Authenticate challenge)"
+          },
+          "404": {
+            "description": "Feature disabled"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      }
+    },
+    "/oauth/backchannel-logout/{provider}": {
+      "post": {
+        "operationId": "oidcBackchannelLogout",
+        "summary": "OpenID Connect Back-Channel Logout receiver (opt-in per provider: backchannelLogout).",
+        "description": "Server-to-server, CSRF-exempt. The logout_token is validated per OIDC Back-Channel Logout 1.0 section 2.6; the matching local sessions end on their next request.",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "logout_token"
+                ],
+                "properties": {
+                  "logout_token": {
+                    "type": "string",
+                    "maxLength": 16384
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Logout token accepted"
+          },
+          "400": {
+            "description": "Missing or invalid logout token (error=invalid_request)"
+          },
+          "404": {
+            "description": "Provider without back-channel logout"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          },
+          "501": {
+            "description": "Valid token but the sessions could not be ended (error=logout_failed)"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1751,6 +1964,18 @@
             }
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "introspectionBasic": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "Client id and secret from AuthSecurity::$introspection['clients']"
+      },
+      "introspectionBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Personal access token holding the introspection scope"
       }
     }
   }

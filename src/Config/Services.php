@@ -23,6 +23,7 @@ use Daycry\Auth\Interfaces\AccessTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\AuditLoggerInterface;
 use Daycry\Auth\Interfaces\CaptchaVerifierInterface;
 use Daycry\Auth\Interfaces\ConsentRepositoryInterface;
+use Daycry\Auth\Interfaces\DpopProofValidatorInterface;
 use Daycry\Auth\Interfaces\EmailDeliveryInterface;
 use Daycry\Auth\Interfaces\GroupPermissionRepositoryInterface;
 use Daycry\Auth\Interfaces\HmacTokenRepositoryInterface;
@@ -32,25 +33,33 @@ use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
 use Daycry\Auth\Interfaces\LdapConnectionInterface;
 use Daycry\Auth\Interfaces\MfaPolicyInterface;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
+use Daycry\Auth\Interfaces\OidcLogoutManagerInterface;
 use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
 use Daycry\Auth\Interfaces\SmsSenderInterface;
 use Daycry\Auth\Interfaces\SmsTwoFactorInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
+use Daycry\Auth\Interfaces\TokenIntrospectorInterface;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
 use Daycry\Auth\Interfaces\WebAuthnCredentialRepositoryInterface;
 use Daycry\Auth\Interfaces\WebAuthnManagerInterface;
 use Daycry\Auth\Libraries\Captcha\HttpCaptchaVerifier;
+use Daycry\Auth\Interfaces\WebhookDispatcherInterface;
 use Daycry\Auth\Libraries\CodeIgniterEmailDelivery;
+use Daycry\Auth\Libraries\Dpop\DpopProofValidator;
 use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Ldap\ExtLdapConnection;
 use Daycry\Auth\Libraries\Logger;
 use Daycry\Auth\Libraries\NullSmsSender;
+use Daycry\Auth\Libraries\Oauth\OidcLogoutManager;
 use Daycry\Auth\Libraries\SecurityNotifier;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
+use Daycry\Auth\Libraries\Webhooks\CurlWebhookTransport;
+use Daycry\Auth\Libraries\Webhooks\WebhookDispatcher;
+use Daycry\Auth\Libraries\Webhooks\WebhookUrlGuard;
 use Daycry\Auth\Models\AccessTokenRepository;
 use Daycry\Auth\Models\HmacTokenRepository;
 use Daycry\Auth\Models\ConsentRepository;
@@ -60,11 +69,13 @@ use Daycry\Auth\Models\UserConsentModel;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
+use Daycry\Auth\Services\AuditHashChain;
 use Daycry\Auth\Services\AuditLogger;
 use Daycry\Auth\Services\LdapAuthenticator;
 use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\PasswordChangeRecorder;
 use Daycry\Auth\Services\SmsTwoFactor;
+use Daycry\Auth\Services\TokenIntrospector;
 use Daycry\Auth\Services\UserAnonymizer;
 use Daycry\Auth\Services\UserDataExporter;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -441,6 +452,70 @@ class Services extends BaseService
             self::webAuthnAttestationValidator(),
             self::webAuthnAssertionValidator(),
         );
+    }
+
+    // ---------------------------------------------------------------------
+    // Integrations (audit integrity, introspection, DPoP, OIDC logout, webhooks)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Tamper-evident audit-log hash chain (append, verify, retention).
+     */
+    public static function auditHashChain(bool $getShared = true): AuditHashChain
+    {
+        if ($getShared) {
+            return self::getSharedInstance('auditHashChain');
+        }
+
+        return new AuditHashChain();
+    }
+
+    /**
+     * RFC 7662 token introspection used by `POST auth/introspect`.
+     */
+    public static function tokenIntrospector(bool $getShared = true): TokenIntrospectorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('tokenIntrospector');
+        }
+
+        return new TokenIntrospector();
+    }
+
+    /**
+     * DPoP proof validation (RFC 9449) for the JWT endpoints and authenticator.
+     */
+    public static function dpopProofValidator(bool $getShared = true): DpopProofValidatorInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('dpopProofValidator');
+        }
+
+        return new DpopProofValidator();
+    }
+
+    /**
+     * OIDC relying-party logout: back-channel and RP-initiated logout.
+     */
+    public static function oidcLogoutManager(bool $getShared = true): OidcLogoutManagerInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('oidcLogoutManager');
+        }
+
+        return new OidcLogoutManager();
+    }
+
+    /**
+     * Outbound signed webhooks (cURL transport + SSRF guard).
+     */
+    public static function webhookDispatcher(bool $getShared = true): WebhookDispatcherInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('webhookDispatcher');
+        }
+
+        return new WebhookDispatcher(new CurlWebhookTransport(), new WebhookUrlGuard());
     }
 
     /**

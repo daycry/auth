@@ -88,7 +88,18 @@ class LoginController extends BaseAuthController
         // Capture logout redirect URL before auth logout
         $url = config('Auth')->logoutRedirect();
 
+        // OIDC: end the provider session too (RP-initiated logout) when the
+        // session came from a provider with an endSessionEndpoint.
+        $oidc       = service('oidcLogoutManager');
+        $endSession = auth()->loggedIn() ? $oidc->endSessionRedirect() : null;
+        $oidc->forgetCurrentSession();
+
         auth()->logout();
+
+        if ($endSession !== null) {
+            session()->set('oidc_logout_state', $endSession['state']);
+            $url = $endSession['url'];
+        }
 
         return $this->handleSuccess($url, lang('Auth.successLogout'));
     }

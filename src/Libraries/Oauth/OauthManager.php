@@ -258,7 +258,12 @@ class OauthManager
             }
             $profileData = $this->fetchProfileFields($token, $userProfile);
 
-            $user = $this->processUser($userProfile, $token, $profileData);
+            $linking = (int) (session('oauth_link_user_id') ?? 0) > 0;
+            $user    = $this->processUser($userProfile, $token, $profileData);
+
+            if (! $linking) {
+                $this->registerProviderSession($user, $token, $claims, (string) $userProfile->getId());
+            }
 
             Events::trigger('oauth-login', $user, $this->providerName);
 
@@ -269,6 +274,29 @@ class OauthManager
             return $user;
         } catch (IdentityProviderException $e) {
             throw new AuthenticationException($e->getMessage());
+        }
+    }
+
+    /**
+     * Records the provider session for OIDC back-channel / RP-initiated
+     * logout (`service('oidcLogoutManager')`). The `sid` is only taken from a
+     * validated ID token (`oidc` => true). Fails closed: when the session
+     * cannot be recorded the fresh login is undone.
+     *
+     * @param array<string, mixed>|null $claims Validated ID-token claims.
+     */
+    protected function registerProviderSession(User $user, AccessTokenInterface $token, ?array $claims, string $socialId): void
+    {
+        $idToken = $token->getValues()['id_token'] ?? null;
+        $sid     = is_array($claims) && is_string($claims['sid'] ?? null) && $claims['sid'] !== '' ? $claims['sid'] : null;
+        $sub     = is_array($claims) && is_string($claims['sub'] ?? null) ? $claims['sub'] : $socialId;
+
+        try {
+            service('oidcLogoutManager')->registerLogin($user, $this->providerName, $sub, $sid, is_string($idToken) ? $idToken : null);
+        } catch (Throwable $e) {
+            auth()->logout();
+
+            throw $e;
         }
     }
 

@@ -175,6 +175,18 @@ class Auth
             $disabledGroups[] = 'impersonation';
         }
 
+        // Integrations: token introspection and OIDC back-channel logout.
+        if (! (bool) ((setting('AuthSecurity.introspection') ?? [])['enabled'] ?? false)) {
+            $disabledGroups[] = 'introspection';
+        }
+        $backchannel = array_filter(
+            (array) config('AuthOAuth')->providers,
+            static fn (array $provider): bool => ! empty($provider['backchannelLogout']),
+        );
+        if ($backchannel === []) {
+            $disabledGroups[] = 'oauth-backchannel';
+        }
+
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {
             $routeFilters = is_array($config['routeFilters']) ? array_replace($routeFilters, $config['routeFilters']) : false;

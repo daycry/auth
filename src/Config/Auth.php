@@ -80,6 +80,10 @@ class Auth extends BaseConfig
         'password_history'     => 'auth_password_history',
         'webauthn_credentials' => 'auth_webauthn_credentials',
         'user_consents'        => 'auth_user_consents',
+        // Integrations: audit hash-chain head, OIDC RP sessions, webhook deliveries.
+        'audit_chain'        => 'auth_audit_chain',
+        'oidc_sessions'      => 'auth_oidc_sessions',
+        'webhook_deliveries' => 'auth_webhook_deliveries',
     ];
 
     /** AUTHENTICATION CONFIGURATION */
@@ -683,6 +687,14 @@ class Auth extends BaseConfig
             ['post', 'account/security/phone/verify', 'UserSecurityController::smsPhoneVerify', 'security-sms-verify', 'auth:session'],
             ['post', 'account/security/phone/resend', 'UserSecurityController::smsPhoneResend', 'security-sms-resend', 'auth:session'],
             ['post', 'account/security/phone/remove', 'UserSecurityController::smsPhoneRemove', 'security-sms-remove', 'auth:session'],
+        ],
+        // Machine-to-machine endpoints: registered only when their feature is
+        // enabled; exempt them from the CSRF filter (docs/29, docs/31).
+        'introspection' => [
+            ['post', 'auth/introspect', 'IntrospectionController::introspect', 'token-introspection'],
+        ],
+        'oauth-backchannel' => [
+            ['post', 'oauth/backchannel-logout/(:segment)', 'OidcLogoutController::backchannel/$1', 'oauth-backchannel-logout'],
         ],
     ];
 

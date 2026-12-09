@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 use CodeIgniter\Events\Events;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Libraries\Webhooks\WebhookPayloads;
 
 /*
  * Library event listeners, auto-discovered by CodeIgniter's Events::initialize()
@@ -26,3 +27,11 @@ use Daycry\Auth\Entities\User;
 Events::on('suspicious-login', static function (User $user, array $flags = [], string $ipAddress = '', string $userAgent = ''): void {
     service('securityNotifier')->suspiciousLogin($user, $flags, $ipAddress, $userAgent);
 });
+
+// Outbound webhooks (docs/28-webhooks.md). Each listener returns immediately
+// while AuthWebhooks::$enabled is false; delivery never throws.
+foreach (array_keys(WebhookPayloads::EVENTS) as $webhookEvent) {
+    Events::on($webhookEvent, static function (...$args) use ($webhookEvent): void {
+        WebhookPayloads::handle($webhookEvent, array_values($args));
+    });
+}

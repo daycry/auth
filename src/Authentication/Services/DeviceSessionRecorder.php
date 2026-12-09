@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Daycry\Auth\Authentication\Services;
 
 use CodeIgniter\HTTP\IncomingRequest;
+use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Throwable;
@@ -30,16 +31,21 @@ use Throwable;
 class DeviceSessionRecorder
 {
     /**
+     * PHP-session key holding the uuid of the current device-session row.
+     */
+    public const SESSION_KEY = 'auth_device_session';
+
+    /**
      * Creates a device session record for the given user.
      *
      * Silently returns if there is no active PHP session (e.g. in testing).
      */
     public function recordSession(User $user, string $ipAddress): void
     {
-        $sessionId = session_id();
+        $sessionId = $this->currentSessionId();
 
         // No active session (e.g. testing environment without a real session)
-        if ($sessionId === '' || $sessionId === false) {
+        if ($sessionId === '') {
             return;
         }
 
@@ -59,12 +65,20 @@ class DeviceSessionRecorder
             $incomingRequest = service('request');
             $userAgent       = (string) $incomingRequest->getUserAgent();
 
-            $deviceSessionModel->createSession(
+            session()->remove(self::SESSION_KEY);
+
+            $deviceSession = $deviceSessionModel->createSession(
                 $user,
                 $sessionId,
                 $ipAddress,
                 $userAgent !== '' ? $userAgent : null,
             );
+
+            // Bind by uuid: the PHP session id changes on every periodic
+            // regeneration, which would otherwise detach a revoked row.
+            if (is_string($deviceSession->uuid ?? null) && $deviceSession->uuid !== '') {
+                session()->set(self::SESSION_KEY, $deviceSession->uuid);
+            }
         } catch (Throwable $e) {
             log_message('error', 'DeviceSessionRecorder::recordSession failed: {message}', [
                 'message' => $e->getMessage(),
@@ -83,15 +97,23 @@ class DeviceSessionRecorder
      */
     public function isCurrentSessionActive(): bool
     {
-        $sessionId = session_id();
+        $sessionId = $this->currentSessionId();
 
-        if ($sessionId === '' || $sessionId === false) {
+        if ($sessionId === '') {
             return true;
         }
 
         try {
             /** @var DeviceSessionModel $deviceSessionModel */
             $deviceSessionModel = model(DeviceSessionModel::class);
+
+            $uuid = session(self::SESSION_KEY);
+            if (is_string($uuid) && $uuid !== '') {
+                // A bound row that is gone was terminated and purged.
+                $row = $deviceSessionModel->where('uuid', $uuid)->first();
+
+                return $row !== null && empty($row->logged_out_at);
+            }
 
             return $deviceSessionModel->isSessionActive($sessionId);
         } catch (Throwable $e) {
@@ -134,9 +156,9 @@ class DeviceSessionRecorder
      */
     public function terminateCurrentSession(): void
     {
-        $sessionId = session_id();
+        $sessionId = $this->currentSessionId();
 
-        if ($sessionId === '' || $sessionId === false) {
+        if ($sessionId === '') {
             return;
         }
 
@@ -144,10 +166,26 @@ class DeviceSessionRecorder
             /** @var DeviceSessionModel $deviceSessionModel */
             $deviceSessionModel = model(DeviceSessionModel::class);
             $deviceSessionModel->terminateSession($sessionId);
+
+            $uuid = session(self::SESSION_KEY);
+            if (is_string($uuid) && $uuid !== '') {
+                $deviceSessionModel->where('uuid', $uuid)->where('logged_out_at')
+                    ->set('logged_out_at', Time::now()->format('Y-m-d H:i:s'))->update();
+            }
         } catch (Throwable $e) {
             log_message('error', 'DeviceSessionRecorder::terminateCurrentSession failed: {message}', [
                 'message' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * The live PHP session id ('' when no session is active).
+     */
+    protected function currentSessionId(): string
+    {
+        $id = session_id();
+
+        return is_string($id) ? $id : '';
     }
 }

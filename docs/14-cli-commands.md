@@ -211,6 +211,12 @@ php spark auth:audit --type=login.suspicious --since=30d --limit=200
 
 Output is a CLI table with `ID`, `When`, `Event`, `User`, `IP`, and a truncated `Metadata` column. Use the JSON metadata via the API (`AuditLogModel::recentForUser()`) when you need full payloads.
 
+With the [tamper-evident audit log](27-audit-integrity.md) enabled,
+`php spark auth:audit verify [--from=<id>] [--anchor=<hash>]` walks the hash
+chain and exits with `1` at the first broken or missing link. When the chain is
+enabled, `auth:purge` deletes only a contiguous prefix of old audit rows, keeps
+the newest one and prints the new verification anchor.
+
 ### `auth:gdpr`
 
 Two subcommands:

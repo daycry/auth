@@ -29,25 +29,39 @@ use Throwable;
  *   php spark auth:audit --user=user@example.com
  *   php spark auth:audit --type=totp.enabled
  *   php spark auth:audit --limit=50
+ *   php spark auth:audit verify [--from=<id>] [--anchor=<hash>]
  */
 class AuditCommand extends BaseCommand
 {
     protected $name        = 'auth:audit';
     protected $description = 'Show recent entries from the audit log.';
-    protected $usage       = 'auth:audit [--since=24h] [--user=<email>] [--type=<event_type>] [--limit=<n>]';
+    protected $usage       = 'auth:audit [verify] [--since=24h] [--user=<email>] [--type=<event_type>] [--limit=<n>] [--from=<id>] [--anchor=<hash>]';
+
+    /**
+     * @var array<string, string>
+     */
+    protected $arguments = [
+        'verify' => 'Walk the tamper-evident hash chain (AuthSecurity::$auditHashChain) and report the first broken link.',
+    ];
 
     /**
      * @var array<string, string>
      */
     protected $options = [
-        '--since' => 'Time window, e.g. 24h, 7d, 30d (default: 7d).',
-        '--user'  => 'Filter by user email.',
-        '--type'  => 'Filter by event_type (e.g. totp.enabled).',
-        '--limit' => 'Maximum number of rows to display (default: 100, max: 500).',
+        '--since'  => 'Time window, e.g. 24h, 7d, 30d (default: 7d).',
+        '--user'   => 'Filter by user email.',
+        '--type'   => 'Filter by event_type (e.g. totp.enabled).',
+        '--limit'  => 'Maximum number of rows to display (default: 100, max: 500).',
+        '--from'   => 'verify: start at this audit row id (its prev_hash becomes the anchor).',
+        '--anchor' => 'verify: expected prev_hash of the oldest verified row (recorded after a purge).',
     ];
 
     public function run(array $params): int
     {
+        if (($params[0] ?? null) === 'verify') {
+            return $this->verify($params);
+        }
+
         $since = (string) ($params['since'] ?? '7d');
         $email = (string) ($params['user'] ?? '');
         $type  = (string) ($params['type'] ?? '');
@@ -123,6 +137,58 @@ class AuditCommand extends BaseCommand
         }
 
         CLI::table($body, $head);
+
+        return 0;
+    }
+
+    /**
+     * `auth:audit verify`: exit code 0 when the chain is intact, 1 at the
+     * first broken or missing link (or when it cannot be verified).
+     *
+     * @param array<int|string, string|null> $params
+     */
+    protected function verify(array $params): int
+    {
+        $from   = isset($params['from']) ? (int) $params['from'] : null;
+        $anchor = isset($params['anchor']) ? strtolower(trim((string) $params['anchor'])) : null;
+
+        if (($from !== null && $from < 1) || ($anchor !== null && preg_match('/^[0-9a-f]{64}$/', $anchor) !== 1)) {
+            $this->error('Invalid --from or --anchor value.');
+
+            return 1;
+        }
+
+        try {
+            $report = service('auditHashChain')->verify($from, $anchor);
+        } catch (Throwable $e) {
+            $this->error('Audit chain verification failed: ' . $e->getMessage());
+
+            return 1;
+        }
+
+        if (! $report->isIntact()) {
+            $this->error('Audit chain BROKEN at row #' . $report->brokenId . ': ' . $report->reason . '.');
+            if ($report->lastId !== null) {
+                $this->write('Rows #' . $report->firstId . '..#' . $report->lastId . ' verified before the break.');
+            }
+
+            return 1;
+        }
+
+        if ($report->checked === 0) {
+            $this->write('No chained audit rows to verify (' . $report->legacy . ' rows predate the chain).', 'yellow');
+
+            return 0;
+        }
+
+        $this->write(sprintf(
+            'Audit chain intact: %d rows verified (#%d..#%d), %d pre-chain rows skipped.',
+            $report->checked,
+            $report->firstId,
+            $report->lastId,
+            $report->legacy,
+        ), 'green');
+        $this->write('Anchor (prev_hash of row #' . $report->firstId . '): ' . ($report->anchor ?? 'genesis (none)'));
 
         return 0;
     }

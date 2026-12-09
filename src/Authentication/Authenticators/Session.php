@@ -866,8 +866,9 @@ class Session extends Base implements AuthenticatorInterface
             // "revoke" and concurrent-session eviction actually invalidate the
             // session instead of only flipping a DB column.
             if (
-                $this->tracksDeviceSessions()
-                && ! $this->deviceRecorder->isCurrentSessionActive()
+                ($this->tracksDeviceSessions()
+                && ! $this->deviceRecorder->isCurrentSessionActive())
+                || ! $this->isProviderSessionActive()
             ) {
                 $this->userState = AuthenticationState::ANONYMOUS;
                 $this->removeSessionUserInfo();
@@ -895,6 +896,15 @@ class Session extends Base implements AuthenticatorInterface
         }
 
         $this->userState = AuthenticationState::ANONYMOUS;
+    }
+
+    /**
+     * False when an OpenID provider ended this session through back-channel
+     * logout (`service('oidcLogoutManager')`; a no-op for other sessions).
+     */
+    protected function isProviderSessionActive(): bool
+    {
+        return service('oidcLogoutManager')->isCurrentSessionActive();
     }
 
     /**
@@ -1027,7 +1037,7 @@ class Session extends Base implements AuthenticatorInterface
 
         $this->user = $user;
 
-        session()->remove(['auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY, self::IMPERSONATION_KEY, 'auth_session_expired']);
+        session()->remove(['auth_mfa_user', 'auth_mfa_at', 'password_confirmed_at', 'auth_step_up_user', self::AUTHENTICATED_AT_KEY, self::IMPERSONATION_KEY, 'auth_session_expired', 'auth_oidc']);
         session()->set('auth_session_started_at', time());
         session()->set('auth_last_activity_at', time());
 

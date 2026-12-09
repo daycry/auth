@@ -108,7 +108,9 @@ if (
 }
 ```
 
-`DeviceSessionRecorder::isCurrentSessionActive()` resolves the current `session_id()` and delegates to `DeviceSessionModel::isSessionActive(string $sessionId): bool`.
+`DeviceSessionRecorder::isCurrentSessionActive()` first looks up the row by the **uuid** stored in the PHP session at login (`auth_device_session`, `DeviceSessionRecorder::SESSION_KEY`); sessions that predate this binding fall back to the current `session_id()` via `DeviceSessionModel::isSessionActive(string $sessionId): bool`.
+
+The uuid binding matters because CodeIgniter regenerates the PHP session id periodically (`Config\Session::$timeToUpdate`, 5 minutes by default): matching on the session id alone stopped detecting a revocation after the first regeneration. A bound session whose row no longer exists (terminated, then purged) is treated as terminated.
 
 ### Fail-safe behaviour (no false logouts)
 
@@ -119,6 +121,7 @@ if (
 | Matching row exists, `logged_out_at IS NULL` | `true` | Stays logged in |
 | Matching row exists, `logged_out_at` set (revoked / evicted) | `false` | Forced to re-authenticate |
 | **No matching row** (predates tracking, or recording silently failed) | `true` | Stays logged in |
+| Session bound by uuid, row deleted | `false` | Forced to re-authenticate |
 | No active PHP session id (e.g. CLI / tests) | `true` | Stays logged in |
 | Lookup throws (DB error) | `true` (logged) | Stays logged in |
 
