@@ -20,7 +20,6 @@ use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\Mock\MockCache;
 use Daycry\Auth\Authentication\Authenticators\HmacSha256;
 use Daycry\Auth\Entities\HmacToken;
-use Daycry\Auth\Entities\User;
 use Daycry\Auth\Libraries\Jose\Base64Url;
 use Daycry\Auth\Models\UserModel;
 use Tests\Support\DatabaseTestCase;
@@ -35,7 +34,6 @@ final class HmacFilterTest extends DatabaseTestCase
     use DatabaseTestTrait;
     use FeatureTestTrait;
 
-    private User $user;
     private HmacToken $key;
 
     protected function setUp(): void
@@ -56,8 +54,8 @@ final class HmacFilterTest extends DatabaseTestCase
         $routes->get('login', static fn (): string => 'login', ['as' => 'login']);
         Services::injectMock('routes', $routes);
 
-        $this->user = fake(UserModel::class, ['username' => 'apiclient']);
-        $this->key  = $this->user->generateHmacToken('ci', ['orders.read']);
+        $user      = fake(UserModel::class, ['username' => 'apiclient']);
+        $this->key = $user->generateHmacToken('ci', ['orders.read']);
     }
 
     protected function tearDown(): void

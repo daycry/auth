@@ -50,7 +50,7 @@ class ExtLdapConnection implements LdapConnectionInterface
             throw LdapException::forInsecureConnection();
         }
 
-        $hosts = array_values(array_filter($this->config->hosts, static fn ($h): bool => is_string($h) && $h !== ''));
+        $hosts = array_values(array_filter($this->config->hosts, static fn (string $h): bool => $h !== ''));
 
         if ($hosts === []) {
             throw LdapException::forConfiguration('no hosts');
@@ -142,7 +142,7 @@ class ExtLdapConnection implements LdapConnectionInterface
                 $name   = strtolower((string) $raw[$i][$j]);
                 $values = $raw[$i][$name] ?? ['count' => 0];
                 unset($values['count']);
-                $entry[$name] = array_values(array_map('strval', $values));
+                $entry[$name] = array_values(array_map(strval(...), $values));
             }
 
             $entries[] = $entry;

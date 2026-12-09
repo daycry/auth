@@ -142,7 +142,7 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
             }
 
             $map      = array_change_key_case($this->config()->groupMap, CASE_LOWER);
-            $memberOf = array_map('strtolower', $this->values($entry, strtolower($this->config()->groupAttribute)));
+            $memberOf = array_map(strtolower(...), $this->values($entry, strtolower($this->config()->groupAttribute)));
 
             return [
                 'count'      => 1,
@@ -246,7 +246,7 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
         // only when its e-mail is the directory e-mail.
         if ($localUser instanceof User) {
             if ($this->config()->fallbackToLocal || $this->isLdapManaged($localUser)
-                || $email === null || strcasecmp((string) $localUser->email, $email) !== 0) {
+                                                 || $email === null || strcasecmp((string) $localUser->email, $email) !== 0) {
                 return null;
             }
 
@@ -323,10 +323,10 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
             return;
         }
 
-        $memberOf = array_map('strtolower', $this->values($entry, strtolower($this->config()->groupAttribute)));
-        $wanted   = array_values(array_unique(array_map('strtolower', array_values(array_intersect_key($map, array_flip($memberOf))))));
-        $managed  = array_values(array_unique(array_map('strtolower', array_values($map))));
-        $current  = array_map('strtolower', $user->getGroups() ?? []);
+        $memberOf = array_map(strtolower(...), $this->values($entry, strtolower($this->config()->groupAttribute)));
+        $wanted   = array_values(array_unique(array_map(strtolower(...), array_values(array_intersect_key($map, array_flip($memberOf))))));
+        $managed  = array_values(array_unique(array_map(strtolower(...), array_values($map))));
+        $current  = array_map(strtolower(...), $user->getGroups() ?? []);
 
         $added   = [];
         $removed = array_values(array_diff(array_intersect($managed, $current), $wanted));
@@ -443,7 +443,7 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
      */
     protected function requestedAttributes(): array
     {
-        $attributes   = array_values(array_filter($this->config()->attributes, static fn ($a): bool => is_string($a) && $a !== ''));
+        $attributes   = array_values(array_filter($this->config()->attributes, static fn (string $a): bool => $a !== ''));
         $attributes[] = $this->config()->groupAttribute;
 
         return array_values(array_unique(array_filter($attributes, static fn (string $a): bool => $a !== '')));
@@ -476,7 +476,7 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
     {
         $values = $entry[$attribute] ?? [];
 
-        return is_array($values) ? array_values(array_map('strval', $values)) : [(string) $values];
+        return is_array($values) ? array_map(strval(...), $values) : [$values];
     }
 
     /**

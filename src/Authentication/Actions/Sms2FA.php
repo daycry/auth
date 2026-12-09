@@ -90,16 +90,14 @@ class Sms2FA extends AbstractAction
      */
     public function createIdentity(User $user): string
     {
-        $this->getIdentityModel()->deleteIdentitiesByType($user, $this->type);
+        if (! $this->sms()->isEnabled() || ! $this->sms()->hasVerifiedPhone($user) || $this->isTrustedDevice($user)) {
+            $this->getIdentityModel()->deleteIdentitiesByType($user, $this->type);
 
-        if (! $this->sms()->isEnabled() || ! $this->sms()->hasVerifiedPhone($user)) {
             return '';
         }
 
-        if ($this->isTrustedDevice($user)) {
-            return '';
-        }
-
+        // Replaces any previous challenge but keeps its send counters, so a
+        // new login cannot reset the resend throttle or the hourly limit.
         $this->sms()->createLoginChallenge($user, lang('AuthFactors.smsNeedCode'));
 
         return 'sms';

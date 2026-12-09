@@ -245,15 +245,37 @@ class HmacSha256 extends StatelessAuthenticator implements AuthenticatorInterfac
     }
 
     /**
+     * The failed Result for a request without an HMAC `Authorization` header
+     * (works even when `Auth::$authenticatorHeader` has no `hmac` entry).
+     */
+    protected function noTokenResult(): Result
+    {
+        return new Result([
+            'success' => false,
+            'reason'  => lang('Auth.noToken', [$this->headerName()]),
+        ]);
+    }
+
+    /**
+     * The header carrying the signature (`Auth::$authenticatorHeader['hmac']`,
+     * `Authorization` by default).
+     */
+    protected function headerName(): string
+    {
+        $headers = (array) service('settings')->get('Auth.authenticatorHeader');
+
+        return is_string($headers[$this->method] ?? null) && $headers[$this->method] !== '' ? $headers[$this->method] : 'Authorization';
+    }
+
+    /**
      * Returns the full `Authorization` header when it uses the HMAC-SHA256
      * scheme, '' otherwise.
      */
     protected function getTokenFromRequest(): string
     {
-        $headerName = service('settings')->get('Auth.authenticatorHeader')[$this->method] ?? 'Authorization';
-        $header     = trim($this->request->getHeaderLine($headerName));
+        $header = trim($this->request->getHeaderLine($this->headerName()));
 
-        return stripos($header, self::SCHEME . ' ') === 0 ? $header : '';
+        return str_starts_with(strtolower($header), strtolower(self::SCHEME . ' ')) ? $header : '';
     }
 
     /**
@@ -376,13 +398,16 @@ class HmacSha256 extends StatelessAuthenticator implements AuthenticatorInterfac
         try {
             $cache = service('cache');
 
-            if ($cache->get($key) !== null) {
+            $seen = $cache->get($key);
+
+            if ($seen !== null) {
                 return false;
             }
 
             $cache->save($key, 1, $ttl);
+            $stored = $cache->get($key);
 
-            if ($cache->get($key) === null) {
+            if ($stored === null) {
                 log_message('critical', 'HMAC authentication refused: the cache handler does not persist values, so nonce replay protection cannot work.');
 
                 return false;

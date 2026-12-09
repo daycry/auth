@@ -190,7 +190,7 @@ final class TrustedDeviceTest extends DatabaseTestCase
         $this->trustAll();
         $user = $this->withTotp($this->user('alice'));
         $this->trustedCookieOf($user);
-        $cookie = base64_decode((string) service('superglobals')->cookie(AbstractAction::TRUSTED_DEVICE_COOKIE), true);
+        $cookie                      = base64_decode((string) service('superglobals')->cookie(AbstractAction::TRUSTED_DEVICE_COOKIE), true);
         $cookie[strlen($cookie) - 1] = chr(ord($cookie[strlen($cookie) - 1]) ^ 1);
         service('superglobals')->setCookie(AbstractAction::TRUSTED_DEVICE_COOKIE, base64_encode($cookie));
 

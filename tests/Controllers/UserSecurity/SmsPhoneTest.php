@@ -97,7 +97,7 @@ final class SmsPhoneTest extends SelfServiceTestCase
         $result->assertStatus(200);
         $json = json_decode($result->getJSON(), true);
         $this->assertSame('+34*******22', $json['pendingPhone']);
-        $this->assertStringNotContainsString('600111222', $result->getJSON());
+        $this->assertStringNotContainsString('600111222', (string) $result->getJSON());
         $this->assertCount(1, $this->sender->sent);
 
         $this->withSession();

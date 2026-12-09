@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Daycry\Auth\Interfaces;
 
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Exceptions\LdapException;
 
 /**
  * LDAP / Active Directory as a password source for the session
@@ -52,7 +53,7 @@ interface LdapAuthenticatorInterface
      *
      * @return array{count: int, dn?: string, attributes?: array<string, string|null>, groups?: list<string>}
      *
-     * @throws \Daycry\Auth\Exceptions\LdapException On configuration or directory errors
+     * @throws LdapException On configuration or directory errors
      */
     public function lookup(string $login): array;
 

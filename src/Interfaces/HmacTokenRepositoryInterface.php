@@ -15,6 +15,7 @@ namespace Daycry\Auth\Interfaces;
 
 use Daycry\Auth\Entities\HmacToken;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Exceptions\SecurityException;
 
 /**
  * Persistence of HMAC-SHA256 request-signing keys
@@ -39,7 +40,7 @@ interface HmacTokenRepositoryInterface
     /**
      * Decrypts the stored shared secret of $token.
      *
-     * @throws \Daycry\Auth\Exceptions\SecurityException When it cannot be decrypted
+     * @throws SecurityException When it cannot be decrypted
      */
     public function decryptSecret(HmacToken $token): string;
 

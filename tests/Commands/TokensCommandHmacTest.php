@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Tests\Commands;
 
 use Daycry\Auth\Commands\TokensCommand;
+use Daycry\Auth\Entities\AccessToken;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Test\MockInputOutput;
@@ -46,7 +47,7 @@ final class TokensCommandHmacTest extends DatabaseTestCase
 
         $this->assertStringContainsString('Revoked all HMAC keys', $io->getOutputs());
         $this->assertSame([], $user->hmacTokens());
-        $this->assertNotNull($user->getAccessToken($access->raw_token));
+        $this->assertInstanceOf(AccessToken::class, $user->getAccessToken($access->raw_token));
     }
 
     public function testAllIncludesHmacKeys(): void

@@ -69,7 +69,7 @@ final class HmacSha256AuthenticatorTest extends DatabaseTestCase
 
         /** @var IncomingRequest $request */
         $request = service('incomingrequest', null, false);
-        $request->setMethod($method);
+        $request = $request->withMethod($method);
         $request->setBody($body);
         $request->setGlobal('server', ['REQUEST_URI' => $target]);
         $request->setHeader('Authorization', 'HMAC-SHA256 ' . ($keyId ?? $this->key->keyId()) . ':' . $signature);
@@ -118,7 +118,7 @@ final class HmacSha256AuthenticatorTest extends DatabaseTestCase
         $this->assertTrue($auth->getUser()->hmacTokenCan('orders.read'));
         $this->assertTrue($auth->getUser()->hmacTokenCant('orders.write'));
         $this->assertSame($this->key->keyId(), $auth->getUser()->currentHmacToken()->keyId());
-        $this->assertNotNull($this->grabFromDatabase($this->tables['identities'], 'last_used_at', ['secret' => $this->key->keyId()]));
+        $this->assertNotNull(model(UserIdentityModel::class)->where('secret', $this->key->keyId())->first()->last_used_at);
     }
 
     public function testQueryOrderAndEncodingAreCanonical(): void
@@ -266,6 +266,20 @@ final class HmacSha256AuthenticatorTest extends DatabaseTestCase
         $this->seeInDatabase($this->tables['audit_logs'], ['user_id' => $this->user->id, 'event_type' => 'token.hmac_created']);
         $metadata = (string) $this->grabFromDatabase($this->tables['audit_logs'], 'metadata', ['event_type' => 'token.hmac_created']);
         $this->assertStringNotContainsString($this->key->raw_secret, $metadata);
+    }
+
+    public function testWorksWithAnAuthenticatorHeaderMapWithoutHmac(): void
+    {
+        // Applications that published Config\Auth before this release.
+        $this->injectMockAttributes(['authenticatorHeader' => ['access_token' => 'X-API-KEY', 'jwt' => 'Authorization']]);
+
+        /** @var IncomingRequest $request */
+        $request = service('incomingrequest', null, false);
+        $result  = $this->authenticator($request)->attempt();
+
+        $this->assertFalse($result->isOK());
+        $this->assertSame(lang('Auth.noToken', ['Authorization']), $result->reason());
+        $this->assertTrue($this->authenticator($this->request())->attempt()->isOK());
     }
 
     public function testSecretsSurviveEncryptionKeyRotation(): void

@@ -177,6 +177,28 @@ final class Sms2FATest extends DatabaseTestCase
         $this->assertStringContainsString('seconds', (string) session('error'));
     }
 
+    public function testANewLoginDoesNotResetTheSendLimits(): void
+    {
+        $this->pending($this->user);
+        (new Sms2FA())->handle($this->post([]));
+
+        // Signing in again (new challenge) must keep the throttle.
+        $this->pending($this->user);
+        (new Sms2FA())->handle($this->post([]));
+
+        $this->assertCount(1, $this->sender->sent);
+
+        // ...and the hourly cap.
+        $this->injectMockAttributesSecurity(['smsResendThrottle' => 0, 'smsMaxSendsPerHour' => 2]);
+        $this->pending($this->user);
+        (new Sms2FA())->handle($this->post([]));
+        $this->pending($this->user);
+        (new Sms2FA())->handle($this->post([]));
+
+        $this->assertCount(2, $this->sender->sent);
+        $this->assertSame(lang('AuthFactors.smsTooManyCodes'), session('error'));
+    }
+
     public function testDisablingTheFeatureMidChallengeRefusesTheCode(): void
     {
         $this->pending($this->user);

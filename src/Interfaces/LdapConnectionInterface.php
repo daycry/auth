@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Interfaces;
 
+use Daycry\Auth\Exceptions\LdapException;
+
 /**
  * Low-level LDAP connection (`service('ldapConnection')`). Each
  * authentication calls connect() ... close(). Implementations must refuse plaintext
@@ -23,7 +25,7 @@ interface LdapConnectionInterface
     /**
      * Opens the connection (and negotiates TLS).
      *
-     * @throws \Daycry\Auth\Exceptions\LdapException On configuration or network errors
+     * @throws LdapException On configuration or network errors
      */
     public function connect(): void;
 
@@ -31,7 +33,7 @@ interface LdapConnectionInterface
      * Simple bind. Returns false on invalid credentials. Callers never pass
      * an empty password (that would be an unauthenticated/anonymous bind).
      *
-     * @throws \Daycry\Auth\Exceptions\LdapException On errors other than invalid credentials
+     * @throws LdapException On errors other than invalid credentials
      */
     public function bind(string $dn, string $password): bool;
 
@@ -42,7 +44,7 @@ interface LdapConnectionInterface
      *
      * @return list<array<string, list<string>|string>>
      *
-     * @throws \Daycry\Auth\Exceptions\LdapException
+     * @throws LdapException
      */
     public function search(string $baseDn, string $filter, array $attributes, int $sizeLimit = 2): array;
 

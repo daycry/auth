@@ -116,7 +116,7 @@ final class FakeLdapConnection implements LdapConnectionInterface
                 // Unescape RFC 4515 sequences before comparing.
                 $plain = preg_replace_callback('/\\\\([0-9a-f]{2})/i', static fn (array $m): string => chr((int) hexdec($m[1])), $value);
 
-                if (in_array(strtolower((string) $plain), array_map('strtolower', $entry[$attribute]), true)) {
+                if (in_array(strtolower((string) $plain), array_map(strtolower(...), $entry[$attribute]), true)) {
                     $found[] = ['dn' => $dn] + $entry;
 
                     continue 2;

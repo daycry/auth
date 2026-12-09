@@ -61,7 +61,7 @@ class HmacTokenRepository implements HmacTokenRepositoryInterface
             'name'    => mb_substr($name, 0, 255),
             'secret'  => $keyId,
             'secret2' => $this->encrypt($secret),
-            'extra'   => json_encode(array_values($scopes), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'extra'   => json_encode($scopes, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
         ]);
 
         $token = $this->getHmacToken($user, $keyId);
@@ -164,7 +164,7 @@ class HmacTokenRepository implements HmacTokenRepositoryInterface
             ->where('user_id', $user->id)
             ->where('type', IdentityType::HMAC_SHA256->value)
             ->where('revoked_at')
-            ->orderBy($this->identityModel->primaryKey)
+            ->orderBy('id')
             ->asObject(HmacToken::class)
             ->findAll();
     }

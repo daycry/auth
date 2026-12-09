@@ -226,6 +226,7 @@ final class LdapLoginTest extends DatabaseTestCase
         $this->attempt('ada@example.com', 'Directory-Pass-1');
 
         $fresh = model(UserModel::class)->findById($user->id);
+        $this->assertInstanceOf(User::class, $fresh);
         $this->assertFalse($fresh->inGroup('ldapadmins'));
         $this->assertTrue($fresh->inGroup('ldapeditors'));
         $this->assertTrue($fresh->inGroup('localonly'), 'Unmapped local groups are untouched.');
