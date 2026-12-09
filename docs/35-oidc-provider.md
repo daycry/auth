@@ -321,6 +321,10 @@ ever included.
 | `oidcTokenRepository` | `OidcTokenRepositoryInterface` | `Models\OidcTokenRepository` |
 | `oidcConsentRepository` | `OidcConsentRepositoryInterface` | `Models\OidcConsentRepository` |
 
+The provider verifies the registered client and redirect URI before parsing the
+remaining authorization parameters. Redirectable protocol errors use that URI
+and include the request state when valid.
+
 Custom claims: extend `OidcClaimsResolver`, override `claimValue()`, add the
 scope and claim names to `$scopesSupported` / `$scopeClaims`, and bind your
 class in `app/Config/Services.php`:

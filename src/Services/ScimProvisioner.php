@@ -29,6 +29,7 @@ use Daycry\Auth\Interfaces\OrganizationRepositoryInterface;
 use Daycry\Auth\Interfaces\ScimProvisionerInterface;
 use Daycry\Auth\Interfaces\UserDirectoryInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Libraries\Scim\ScimRequestParser;
 use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\OrganizationMemberModel;
@@ -55,10 +56,10 @@ use Throwable;
  */
 class ScimProvisioner implements ScimProvisionerInterface
 {
-    public const SCHEMA_USER          = 'urn:ietf:params:scim:schemas:core:2.0:User';
+    public const SCHEMA_USER          = ScimRequestParser::SCHEMA_USER;
     public const SCHEMA_GROUP         = 'urn:ietf:params:scim:schemas:core:2.0:Group';
     public const SCHEMA_LIST          = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
-    public const SCHEMA_PATCH         = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
+    public const SCHEMA_PATCH         = ScimRequestParser::SCHEMA_PATCH;
     public const AUDIT_USER_CREATED   = 'scim.user_created';
     public const AUDIT_USER_LINKED    = 'scim.user_linked';
     public const AUDIT_USER_UPDATED   = 'scim.user_updated';
@@ -1017,9 +1018,7 @@ class ScimProvisioner implements ScimProvisionerInterface
      */
     protected function paging(int $startIndex, int $count): array
     {
-        $max = max(1, (int) (setting('AuthOrganizations.scimMaxResults') ?? 100));
-
-        return [max(1, $startIndex), max(0, min($max, $count))];
+        return ScimRequestParser::paging($startIndex, $count, (int) (setting('AuthOrganizations.scimMaxResults') ?? 100));
     }
 
     /**
@@ -1031,24 +1030,7 @@ class ScimProvisioner implements ScimProvisionerInterface
      */
     protected function parseFilter(string $filter, array $allowed): array
     {
-        if (strlen($filter) > 512 || preg_match('/^\s*([a-zA-Z.:0-9]+)\s+eq\s+"((?:[^"\\\\]|\\\\.)*)"\s*$/i', $filter, $match) !== 1) {
-            throw ScimException::invalidFilter();
-        }
-
-        $attribute = strtolower($match[1]);
-        if (str_starts_with($attribute, strtolower(self::SCHEMA_USER) . ':')) {
-            $attribute = substr($attribute, strlen(self::SCHEMA_USER) + 1);
-        }
-        if (! in_array($attribute, $allowed, true)) {
-            throw ScimException::invalidFilter();
-        }
-
-        $value = json_decode('"' . $match[2] . '"');
-        if (! is_string($value)) {
-            throw ScimException::invalidFilter();
-        }
-
-        return [$attribute, $value];
+        return ScimRequestParser::parseFilter($filter, $allowed);
     }
 
     /**
@@ -1060,38 +1042,7 @@ class ScimProvisioner implements ScimProvisionerInterface
      */
     protected function operations(array $body): array
     {
-        $schemas = $body['schemas'] ?? [self::SCHEMA_PATCH];
-        if (! is_array($schemas) || ! in_array(self::SCHEMA_PATCH, $schemas, true)) {
-            throw ScimException::invalidSyntax('The PatchOp schema is required.');
-        }
-
-        $operations = $body['Operations'] ?? $body['operations'] ?? null;
-        if (! is_array($operations) || $operations === [] || ! array_is_list($operations) || count($operations) > self::MAX_OPERATIONS) {
-            throw ScimException::invalidSyntax('Operations must be a non-empty list.');
-        }
-
-        $out = [];
-
-        foreach ($operations as $operation) {
-            if (! is_array($operation)) {
-                throw ScimException::invalidSyntax();
-            }
-            $operation = array_change_key_case($operation, CASE_LOWER);
-            $op        = is_string($operation['op'] ?? null) ? strtolower($operation['op']) : '';
-            if (! in_array($op, ['add', 'replace', 'remove'], true)) {
-                throw ScimException::invalidSyntax('Unsupported operation.');
-            }
-            $path = $operation['path'] ?? null;
-            if ($path !== null && (! is_string($path) || $path === '' || strlen($path) > 256)) {
-                throw ScimException::invalidPath();
-            }
-            if ($op !== 'remove' && ! array_key_exists('value', $operation)) {
-                throw ScimException::invalidSyntax('The operation needs a value.');
-            }
-            $out[] = [$op, $path, $operation['value'] ?? null];
-        }
-
-        return $out;
+        return ScimRequestParser::operations($body, self::MAX_OPERATIONS);
     }
 
     /**
@@ -1099,9 +1050,7 @@ class ScimProvisioner implements ScimProvisionerInterface
      */
     protected function assertSchema(array $body, string $schema): void
     {
-        if (array_key_exists('schemas', $body) && (! is_array($body['schemas']) || ! in_array($schema, $body['schemas'], true))) {
-            throw ScimException::invalidSyntax('The ' . $schema . ' schema is required.');
-        }
+        ScimRequestParser::assertSchema($body, $schema);
     }
 
     protected function assertExternalIdFree(Organization $organization, ?string $externalId, ?int $userId): void
@@ -1216,20 +1165,7 @@ class ScimProvisioner implements ScimProvisionerInterface
      */
     protected function memberIds(mixed $value): array
     {
-        if (! is_array($value) || ! array_is_list($value) || count($value) > self::MAX_GROUP_MEMBERS) {
-            throw ScimException::invalidValue('members must be a list.');
-        }
-
-        $ids = [];
-
-        foreach ($value as $member) {
-            if (! is_array($member) || ! is_string($member['value'] ?? null)) {
-                throw ScimException::invalidValue('members entries need a value.');
-            }
-            $ids[] = $member['value'];
-        }
-
-        return $ids;
+        return ScimRequestParser::memberIds($value, self::MAX_GROUP_MEMBERS);
     }
 
     protected function usernameFrom(string $email): string

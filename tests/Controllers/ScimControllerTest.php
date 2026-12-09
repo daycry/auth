@@ -248,7 +248,7 @@ final class ScimControllerTest extends DatabaseTestCase
 
     public function testListFilteringAndPagination(): void
     {
-        $a = $this->createUser('a@acme.test', ['externalId' => 'ext-a']);
+        $a = $this->createUser('a@acme.test', ['externalId' => 'ext-a"1']);
         $this->createUser('b@acme.test');
         $this->createUser('c@acme.test');
         $foreign = $this->createUser('foreign@globex.test', [], $this->otherToken);
@@ -267,8 +267,11 @@ final class ScimControllerTest extends DatabaseTestCase
 
         $byName = $this->json($this->scim('get', 'scim/v2/Users?filter=' . rawurlencode('userName eq "A@acme.test"')), 200);
         $this->assertSame([$a['id']], array_column($byName['Resources'], 'id'));
-        $byExternal = $this->json($this->scim('get', 'scim/v2/Users?filter=' . rawurlencode('externalId eq "ext-a"')), 200);
+        $byExternal = $this->json($this->scim('get', 'scim/v2/Users?filter=' . rawurlencode('externalId eq "ext-a\"1"')), 200);
         $this->assertSame([$a['id']], array_column($byExternal['Resources'], 'id'));
+        $qualified   = ScimProvisioner::SCHEMA_USER . ':externalId eq "ext-a\"1"';
+        $byQualified = $this->json($this->scim('get', 'scim/v2/Users?filter=' . rawurlencode($qualified)), 200);
+        $this->assertSame([$a['id']], array_column($byQualified['Resources'], 'id'));
 
         // Another organization's member is invisible, even by exact userName.
         $hidden = $this->json($this->scim('get', 'scim/v2/Users?filter=' . rawurlencode('userName eq "foreign@globex.test"')), 200);

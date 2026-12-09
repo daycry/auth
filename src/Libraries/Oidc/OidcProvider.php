@@ -49,7 +49,7 @@ class OidcProvider implements OidcProviderInterface
     public const AUDIT_CONSENT_REVOKED  = 'oidc.consent_revoked';
     public const AUDIT_TOKENS_REVOKED   = 'oidc.tokens_revoked';
     public const SUPPORTED_ALGORITHMS   = ['RS256', 'ES256'];
-    public const SUPPORTED_PROMPTS      = ['none', 'login', 'consent', 'select_account'];
+    public const SUPPORTED_PROMPTS      = OidcRequestParser::SUPPORTED_PROMPTS;
     protected const ACCESS_TOKEN_TYPE   = 'at+jwt';
     protected const JTI_DENYLIST_PREFIX = 'oidc_revoked_jti_';
 
@@ -428,76 +428,15 @@ class OidcProvider implements OidcProviderInterface
      */
     protected function validateAuthorizationParameters(array $params, OidcClient $client, string $redirectUri, ?string $state): array
     {
-        if (array_key_exists('request', $params)) {
-            throw new OidcException('request_not_supported', 'Request objects are not supported.');
-        }
-        if (array_key_exists('request_uri', $params)) {
-            throw new OidcException('request_uri_not_supported', 'request_uri is not supported.');
-        }
-
-        $responseType = $this->param($params, 'response_type', 64);
-        if ($responseType === null) {
-            throw new OidcException('invalid_request', 'response_type is required.');
-        }
-        if ($responseType !== 'code') {
-            throw new OidcException('unsupported_response_type', 'Only the authorization code flow is supported.');
-        }
-
-        $responseMode = $this->param($params, 'response_mode', 32);
-        if ($responseMode !== null && $responseMode !== 'query') {
-            throw new OidcException('invalid_request', 'Only response_mode=query is supported.');
-        }
-
-        $scopes = $this->requestedScopes($this->param($params, 'scope', 2000), $client);
-        $nonce  = $this->param($params, 'nonce', 255);
-
-        // PKCE: S256 only; `plain` and a method without challenge are refused.
-        $challenge = $this->param($params, 'code_challenge', 128);
-        $method    = $this->param($params, 'code_challenge_method', 16);
-        if ($challenge === null) {
-            if ($method !== null) {
-                throw new OidcException('invalid_request', 'code_challenge_method without code_challenge.');
-            }
-            if ($client->isPublic() || (bool) ($this->config('requirePkceForConfidentialClients') ?? true)) {
-                throw new OidcException('invalid_request', 'PKCE with code_challenge_method=S256 is required.');
-            }
-        } elseif ($method !== 'S256') {
-            throw new OidcException('invalid_request', 'Only code_challenge_method=S256 is supported.');
-        } elseif (preg_match('/\A[A-Za-z0-9_-]{43}\z/', $challenge) !== 1) {
-            throw new OidcException('invalid_request', 'Malformed code_challenge.');
-        }
-
-        $prompt = $this->param($params, 'prompt', 128);
-        $prompt = $prompt === null ? [] : array_values(array_unique(explode(' ', $prompt)));
-        if (array_diff($prompt, self::SUPPORTED_PROMPTS) !== []) {
-            throw new OidcException('invalid_request', 'Unsupported prompt value.');
-        }
-        if (in_array('none', $prompt, true) && count($prompt) > 1) {
-            throw new OidcException('invalid_request', 'prompt=none cannot be combined with other values.');
-        }
-
-        $maxAge = $this->param($params, 'max_age', 10);
-        if ($maxAge !== null && preg_match('/\A\d{1,9}\z/', $maxAge) !== 1) {
-            throw new OidcException('invalid_request', 'max_age must be a non-negative integer.');
-        }
-
-        try {
-            $loginHint = $this->param($params, 'login_hint', 255);
-        } catch (OidcException) {
-            $loginHint = null;
-        }
-
-        return [
-            'client_id'      => (string) $client->client_id,
-            'redirect_uri'   => $redirectUri,
-            'scopes'         => $scopes,
-            'state'          => $state,
-            'nonce'          => $nonce,
-            'code_challenge' => $challenge,
-            'prompt'         => $prompt,
-            'max_age'        => $maxAge === null ? null : (int) $maxAge,
-            'login_hint'     => $loginHint,
-        ];
+        return OidcRequestParser::authorizationParameters(
+            $params,
+            $client,
+            $redirectUri,
+            $state,
+            $this->param(...),
+            $this->requestedScopes(...),
+            fn (): bool => (bool) ($this->config('requirePkceForConfidentialClients') ?? true),
+        );
     }
 
     /**
@@ -529,19 +468,7 @@ class OidcProvider implements OidcProviderInterface
      */
     protected function parseScopes(?string $scope): array
     {
-        if ($scope === null) {
-            return [];
-        }
-
-        $scopes = OidcRefreshToken::splitList($scope);
-
-        foreach ($scopes as $item) {
-            if (preg_match('/\A[\x21\x23-\x5B\x5D-\x7E]+\z/', $item) !== 1) {
-                throw new OidcException('invalid_scope', 'Malformed scope.');
-            }
-        }
-
-        return array_values(array_unique($scopes));
+        return OidcRequestParser::scopes($scope);
     }
 
     /**
@@ -1078,16 +1005,7 @@ class OidcProvider implements OidcProviderInterface
      */
     protected function param(array $params, string $name, int $maxLength): ?string
     {
-        if (! array_key_exists($name, $params) || $params[$name] === null || $params[$name] === '') {
-            return null;
-        }
-
-        $value = $params[$name];
-        if (! is_string($value) || strlen($value) > $maxLength || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
-            throw new OidcException('invalid_request', 'Malformed ' . $name . ' parameter.');
-        }
-
-        return $value;
+        return OidcRequestParser::parameter($params, $name, $maxLength);
     }
 
     /**

@@ -110,6 +110,19 @@ final class OidcAuthorizationTest extends OidcFeatureTestCase
         $this->assertNoCodeIssued();
     }
 
+    public function testAuthorizationIgnoresAMalformedOptionalLoginHint(): void
+    {
+        [, $challenge]        = $this->pkce();
+        $client               = $this->trustedClient();
+        $params               = $this->authorizeParams($client['client'], $challenge);
+        $params['login_hint'] = ['optional-hint'];
+
+        $request = service('oidcProvider')->validateAuthorizationRequest($params);
+
+        $this->assertNull($request['login_hint']);
+        $this->assertSame('state-123', $request['state']);
+    }
+
     public function testPkceIsRequiredAndPlainIsRefused(): void
     {
         [, $challenge] = $this->pkce();

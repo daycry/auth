@@ -159,3 +159,6 @@ changes are also audited as `organization.*`.
 
 Protected hooks of `ScimProvisioner`: `applyPath()`, `apply()`,
 `createAccount()`, `terminateSessions()`, `userResource()`, `groupResource()`.
+
+The request parser normalizes pagination, filters, PATCH operations and member
+references before the provisioner applies organization membership rules.
