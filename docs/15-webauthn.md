@@ -90,7 +90,7 @@ setting('AuthSecurity.webauthnRelyingPartyId', 'example.com');
 setting('AuthSecurity.webauthnRelyingPartyName', 'My App');
 ```
 
-> **Dependency:** WebAuthn requires `web-auth/webauthn-lib:^5.3`. It is a normal Composer dependency of this library. Because this repo does not commit `composer.lock`, CI resolves a PHP-version-appropriate Symfony set per matrix row.
+> **Dependency:** WebAuthn requires `web-auth/webauthn-lib:^5.3.13`. It is a normal Composer dependency of this library. Because this repo does not commit `composer.lock`, CI resolves a PHP-version-appropriate Symfony set per matrix row.
 
 ---
 

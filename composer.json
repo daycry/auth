@@ -25,7 +25,7 @@
         "league/oauth2-google": "^4.0 || ^5.0",
         "michalsn/codeigniter4-uuid": "^2.0",
         "thenetworg/oauth2-azure": "^2",
-        "web-auth/webauthn-lib": "^5.3"
+        "web-auth/webauthn-lib": "^5.3.13"
     },
     "suggest": {
         "daycry/jobs": "Schedule maintenance commands such as `php spark auth:purge` from within CodeIgniter instead of a system cron",
