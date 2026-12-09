@@ -147,6 +147,7 @@ nav:
       - Controllers: 05-controllers.md
   - Authorization & Logging:
       - Authorization: 06-authorization.md
+      - Configuration console: 36-configuration-admin.md
       - Logging: 07-logging.md
   - Identity and Integrations:
       - Organizations: 32-organizations.md

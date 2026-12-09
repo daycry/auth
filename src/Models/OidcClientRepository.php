@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Models;
 
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\OidcClient;
 use Daycry\Auth\Exceptions\DatabaseException;
@@ -76,10 +77,42 @@ class OidcClientRepository implements OidcClientRepositoryInterface
         string $authMethod = OidcClient::AUTH_BASIC,
         bool $firstParty = false,
     ): array {
-        $name = trim($name);
-        if ($name === '' || mb_strlen($name) > self::MAX_NAME) {
-            throw new InvalidArgumentException('The client name is required (max ' . self::MAX_NAME . ' characters).');
+        $registration = $this->normalizeRegistration($name, $redirectUris, $postLogoutRedirectUris, $scopes, $authMethod);
+        $secret       = $authMethod === OidcClient::AUTH_NONE ? null : $this->newSecret();
+        $clientId     = bin2hex(random_bytes(16));
+
+        $id = $this->model->insert([
+            'client_id'                  => $clientId,
+            'secret_hash'                => $secret === null ? null : hash('sha256', $secret),
+            'name'                       => $registration['name'],
+            'redirect_uris'              => json_encode($registration['redirectUris'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'post_logout_redirect_uris'  => json_encode($registration['postLogoutRedirectUris'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'allowed_scopes'             => json_encode($registration['scopes'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'first_party'                => $firstParty ? 1 : 0,
+            'token_endpoint_auth_method' => $authMethod,
+        ]);
+        if ($id === false) {
+            throw new DatabaseException('The OpenID Connect client could not be stored.');
         }
+
+        $client = $this->findById((int) $id);
+        if (! $client instanceof OidcClient) {
+            throw new DatabaseException('The OpenID Connect client could not be stored.');
+        }
+
+        return ['client' => $client, 'secret' => $secret];
+    }
+
+    /**
+     * @param list<string> $redirectUris
+     * @param list<string> $postLogoutRedirectUris
+     * @param list<string> $scopes
+     *
+     * @return array{name: string, redirectUris: list<string>, postLogoutRedirectUris: list<string>, scopes: list<string>, authMethod: string}
+     */
+    public function normalizeRegistration(string $name, array $redirectUris, array $postLogoutRedirectUris, array $scopes, string $authMethod): array
+    {
+        $name = $this->normalizeName($name);
         if (! in_array($authMethod, OidcClient::AUTH_METHODS, true)) {
             throw new InvalidArgumentException('Unsupported token endpoint auth method: ' . $authMethod);
         }
@@ -101,29 +134,30 @@ class OidcClientRepository implements OidcClientRepositoryInterface
             array_unshift($scopes, 'openid');
         }
 
-        $secret   = $authMethod === OidcClient::AUTH_NONE ? null : $this->newSecret();
-        $clientId = bin2hex(random_bytes(16));
+        return compact('name', 'redirectUris', 'postLogoutRedirectUris', 'scopes', 'authMethod');
+    }
 
-        $id = $this->model->insert([
-            'client_id'                  => $clientId,
-            'secret_hash'                => $secret === null ? null : hash('sha256', $secret),
-            'name'                       => $name,
-            'redirect_uris'              => json_encode($redirectUris, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-            'post_logout_redirect_uris'  => json_encode($postLogoutRedirectUris, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-            'allowed_scopes'             => json_encode($scopes, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-            'first_party'                => $firstParty ? 1 : 0,
-            'token_endpoint_auth_method' => $authMethod,
-        ]);
-        if ($id === false) {
-            throw new DatabaseException('The OpenID Connect client could not be stored.');
+    public function normalizeName(string $name): string
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > self::MAX_NAME) {
+            throw new InvalidArgumentException('The client name is required (max ' . self::MAX_NAME . ' characters).');
         }
 
-        $client = $this->findById((int) $id);
-        if (! $client instanceof OidcClient) {
-            throw new DatabaseException('The OpenID Connect client could not be stored.');
-        }
+        return $name;
+    }
 
-        return ['client' => $client, 'secret' => $secret];
+    public function rename(OidcClient $client, string $name): bool
+    {
+        $name    = $this->normalizeName($name);
+        $updated = $this->model->where('name', $client->name)->where('revoked_at')->update($client->id, ['name' => $name]);
+
+        return $updated && $this->model->builder()->db()->affectedRows() === 1;
+    }
+
+    public function usesConnection(BaseConnection $db): bool
+    {
+        return $this->model->builder()->db() === $db;
     }
 
     /**
@@ -159,14 +193,21 @@ class OidcClientRepository implements OidcClientRepositoryInterface
     public function rotateSecret(string $clientId): ?string
     {
         $client = $this->findByClientId($clientId);
-        if (! $client instanceof OidcClient || $client->isRevoked() || $client->isPublic()) {
+
+        return $client instanceof OidcClient ? $this->rotateCurrentSecret($client) : null;
+    }
+
+    public function rotateCurrentSecret(OidcClient $client): ?string
+    {
+        if ($client->isRevoked() || $client->isPublic()) {
             return null;
         }
 
-        $secret = $this->newSecret();
-        $this->model->update($client->id, ['secret_hash' => hash('sha256', $secret)]);
+        $secret  = $this->newSecret();
+        $updated = $this->model->where('secret_hash', $client->secret_hash)->where('revoked_at')
+            ->update($client->id, ['secret_hash' => hash('sha256', $secret)]);
 
-        return $secret;
+        return $updated && $this->model->builder()->db()->affectedRows() === 1 ? $secret : null;
     }
 
     /**

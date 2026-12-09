@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Models;
 
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\OidcConsent;
 use Daycry\Auth\Exceptions\DatabaseException;
@@ -26,6 +27,11 @@ class OidcConsentRepository implements OidcConsentRepositoryInterface
 {
     public function __construct(protected OidcConsentModel $model)
     {
+    }
+
+    public function usesConnection(BaseConnection $db): bool
+    {
+        return $this->model->builder()->db() === $db;
     }
 
     /**

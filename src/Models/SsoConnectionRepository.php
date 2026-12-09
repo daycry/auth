@@ -166,6 +166,37 @@ class SsoConnectionRepository implements SsoConnectionRepositoryInterface
         return $fresh;
     }
 
+    public function updateMetadata(SsoConnection $connection, ?string $name, ?bool $enabled): bool
+    {
+        $fields = [];
+        if ($name !== null) {
+            $fields['name'] = $this->validName($name);
+        }
+        if ($enabled !== null) {
+            $fields['enabled'] = (int) $enabled;
+        }
+        if ($fields === []) {
+            return false;
+        }
+
+        $model   = $this->connections();
+        $updated = $model->where('organization_id', $connection->organization_id)
+            ->where('enabled', (int) $connection->enabled)->where('name', $connection->name)
+            ->where('config', $connection->config)->update($connection->id, $fields);
+        if (! $updated || $model->builder()->db()->affectedRows() !== 1) {
+            return false;
+        }
+
+        service('auditLogger')->record(self::AUDIT_UPDATED, null, ['connection' => $connection->uuid, 'fields' => array_keys($fields)]);
+
+        return true;
+    }
+
+    public function usesConnection(BaseConnection $db): bool
+    {
+        return $this->connections()->builder()->db() === $db;
+    }
+
     public function delete(SsoConnection $connection): void
     {
         $this->connections()->delete($connection->id);

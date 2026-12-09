@@ -19,6 +19,8 @@ use Daycry\Auth\Authentication\Authentication;
 use Daycry\Auth\Authentication\Authenticators\Session;
 use Daycry\Auth\Authentication\Services\ImpersonationPolicy;
 use Daycry\Auth\Config\Auth as AuthConfig;
+use Daycry\Auth\Config\AuthAdmin;
+use Daycry\Auth\Controllers\Admin\ConfigurationController;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Exceptions\AuthenticationException;
@@ -27,6 +29,7 @@ use Daycry\Auth\Interfaces\AuthenticatorInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Libraries\Captcha\CaptchaSettings;
 use Daycry\Auth\Libraries\Consent\ConsentDocuments;
+use InvalidArgumentException;
 
 /**
  * Facade for Authentication
@@ -244,6 +247,32 @@ class Auth
                 }
             }
         });
+    }
+
+    /**
+     * Registers the optional configuration console without exposing auto routes.
+     */
+    public function configurationRoutes(RouteCollection $routes): void
+    {
+        $policy = config(AuthAdmin::class);
+        if (! $policy->enabled) {
+            return;
+        }
+
+        $prefix = trim($policy->routePath, '/');
+        if (preg_match('/\A[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\z/', $prefix) !== 1) {
+            throw new InvalidArgumentException('Invalid configuration console route path.');
+        }
+
+        foreach (ConfigurationController::ROUTES as $name => [$method, $path, $handler]) {
+            $route   = rtrim($prefix . '/' . $path, '/');
+            $options = ['as' => $name];
+            if ($method === 'post') {
+                $options['filter'] = 'csrf';
+            }
+
+            $routes->{$method}($route, '\\' . ConfigurationController::class . '::' . $handler, $options);
+        }
     }
 
     /**

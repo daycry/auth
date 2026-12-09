@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Models;
 
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\OidcAuthorizationCode;
 use Daycry\Auth\Entities\OidcRefreshToken;
@@ -34,6 +35,11 @@ class OidcTokenRepository implements OidcTokenRepositoryInterface
         protected OidcAuthorizationCodeModel $codes,
         protected OidcRefreshTokenModel $refreshTokens,
     ) {
+    }
+
+    public function usesConnection(BaseConnection $db): bool
+    {
+        return $this->codes->builder()->db() === $db && $this->refreshTokens->builder()->db() === $db;
     }
 
     /**

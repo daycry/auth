@@ -13,9 +13,11 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Models;
 
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\Organization;
 use Daycry\Auth\Entities\ScimToken;
+use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Exceptions\OrganizationException;
 use Daycry\Auth\Interfaces\ScimTokenRepositoryInterface;
 
@@ -56,8 +58,13 @@ class ScimTokenRepository implements ScimTokenRepositoryInterface
             'expires_at'      => $lifetime !== null && $lifetime > 0 ? Time::now()->addSeconds($lifetime)->toDateTimeString() : null,
         ]);
 
-        /** @var ScimToken $token */
+        if ($id === false) {
+            throw new DatabaseException('The SCIM token could not be stored.');
+        }
         $token = $this->tokens()->find($id);
+        if (! $token instanceof ScimToken) {
+            throw new DatabaseException('The SCIM token could not be stored.');
+        }
         service('auditLogger')->record(self::AUDIT_ISSUED, null, ['organization' => $organization->uuid, 'token' => $token->uuid]);
 
         return ['token' => $token, 'raw' => $raw];
@@ -89,24 +96,37 @@ class ScimTokenRepository implements ScimTokenRepositoryInterface
 
     public function revoke(int $organizationId, string $uuid): bool
     {
-        /** @var ScimToken|null $token */
-        $token = $this->tokens()
-            ->where('organization_id', $organizationId)
-            ->where('uuid', strtolower($uuid))
-            ->where('revoked_at')
-            ->first();
+        $token = $this->findUnrevoked($organizationId, $uuid);
 
         if (! $token instanceof ScimToken) {
             return false;
         }
 
-        $this->tokens()->update($token->id, ['revoked_at' => Time::now()->toDateTimeString()]);
+        $model   = $this->tokens();
+        $updated = $model->where('organization_id', $organizationId)->where('revoked_at')
+            ->update($token->id, ['revoked_at' => Time::now()->toDateTimeString()]);
+        if (! $updated || $model->builder()->db()->affectedRows() !== 1) {
+            return false;
+        }
 
         /** @var Organization|null $organization */
         $organization = $this->organizations()->find($organizationId);
         service('auditLogger')->record(self::AUDIT_REVOKED, null, ['organization' => $organization?->uuid, 'token' => $token->uuid]);
 
         return true;
+    }
+
+    public function findUnrevoked(int $organizationId, string $uuid): ?ScimToken
+    {
+        $token = $this->tokens()->where('organization_id', $organizationId)
+            ->where('uuid', strtolower($uuid))->where('revoked_at')->first();
+
+        return $token instanceof ScimToken ? $token : null;
+    }
+
+    public function usesConnection(BaseConnection $db): bool
+    {
+        return $this->tokens()->builder()->db() === $db && $this->organizations()->builder()->db() === $db;
     }
 
     public function touch(ScimToken $token): void
