@@ -101,6 +101,8 @@ These rules are security critical:
 
 ## Groups (roles)
 
+Each User or Group PATCH applies its database changes in one transaction.
+
 Every configured role except `owner` is a SCIM group. Membership PATCH
 operations change the member's role:
 

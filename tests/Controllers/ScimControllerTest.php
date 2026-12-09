@@ -474,6 +474,21 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->assertSame(['member'], array_column($filtered['Resources'], 'id'));
     }
 
+    public function testRejectedGroupPatchRollsBackEarlierMembershipChanges(): void
+    {
+        $member = $this->createUser('member@acme.test');
+
+        $this->scimError($this->scim('patch', 'scim/v2/Groups/admin', [
+            'schemas'    => [ScimProvisioner::SCHEMA_PATCH],
+            'Operations' => [
+                ['op' => 'add', 'path' => 'members', 'value' => [['value' => $member['id']]]],
+                ['op' => 'replace', 'path' => 'displayName', 'value' => 'root'],
+            ],
+        ]), 400, 'mutability');
+
+        $this->assertSame('member', $this->userByUuid($member['id'])->organizationRole($this->org));
+    }
+
     public function testDeletedOrganizationsTokensStopWorking(): void
     {
         $this->createUser('a@acme.test');

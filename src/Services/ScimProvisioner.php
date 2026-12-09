@@ -269,52 +269,67 @@ class ScimProvisioner implements ScimProvisionerInterface
         $default    = $this->roles()->defaultRole();
         $changed    = [];
 
-        foreach ($operations as [$op, $path, $value]) {
-            $normalized = $path === null ? null : strtolower($path);
+        $db = Database::connect(setting('Auth.DBGroup'));
+        if (! $db->transException(true)->transBegin()) {
+            throw new DatabaseException('Could not start the database transaction.');
+        }
 
-            if ($normalized === null) {
-                if ($op === 'remove' || ! is_array($value) || array_is_list($value)) {
-                    throw ScimException::invalidSyntax();
-                }
+        try {
+            foreach ($operations as [$op, $path, $value]) {
+                $normalized = $path === null ? null : strtolower($path);
 
-                foreach ($value as $key => $item) {
-                    $key = strtolower((string) $key);
-                    if ($key === 'members') {
-                        $changed = [...$changed, ...$this->setGroupMembers($organization, $role, $this->memberIds($item), $op === 'replace', $default)];
-                    } elseif (in_array($key, ['displayname', 'id'], true)) {
-                        if (! is_string($item) || strtolower($item) !== $role) {
-                            throw ScimException::mutability('Group names are the organization roles and cannot be changed.');
-                        }
-                    } else {
-                        throw ScimException::invalidPath();
+                if ($normalized === null) {
+                    if ($op === 'remove' || ! is_array($value) || array_is_list($value)) {
+                        throw ScimException::invalidSyntax();
                     }
+
+                    foreach ($value as $key => $item) {
+                        $key = strtolower((string) $key);
+                        if ($key === 'members') {
+                            $changed = [...$changed, ...$this->setGroupMembers($organization, $role, $this->memberIds($item), $op === 'replace', $default)];
+                        } elseif (in_array($key, ['displayname', 'id'], true)) {
+                            if (! is_string($item) || strtolower($item) !== $role) {
+                                throw ScimException::mutability('Group names are the organization roles and cannot be changed.');
+                            }
+                        } else {
+                            throw ScimException::invalidPath();
+                        }
+                    }
+
+                    continue;
                 }
 
-                continue;
-            }
+                if ($normalized === 'members') {
+                    if ($op === 'remove') {
+                        $ids     = $value === null ? null : $this->memberIds($value);
+                        $changed = [...$changed, ...$this->removeGroupMembers($organization, $role, $ids, $default)];
+                    } else {
+                        $changed = [...$changed, ...$this->setGroupMembers($organization, $role, $this->memberIds($value), $op === 'replace', $default)];
+                    }
 
-            if ($normalized === 'members') {
-                if ($op === 'remove') {
-                    $ids     = $value === null ? null : $this->memberIds($value);
-                    $changed = [...$changed, ...$this->removeGroupMembers($organization, $role, $ids, $default)];
-                } else {
-                    $changed = [...$changed, ...$this->setGroupMembers($organization, $role, $this->memberIds($value), $op === 'replace', $default)];
+                    continue;
                 }
 
-                continue;
+                if (preg_match('/^members\[\s*value\s+eq\s+"([^"]{1,64})"\s*\]$/i', $path, $match) === 1 && $op === 'remove') {
+                    $changed = [...$changed, ...$this->removeGroupMembers($organization, $role, [$match[1]], $default)];
+
+                    continue;
+                }
+
+                if ($normalized === 'displayname') {
+                    throw ScimException::mutability('Group names are the organization roles and cannot be changed.');
+                }
+
+                throw ScimException::invalidPath();
             }
 
-            if (preg_match('/^members\[\s*value\s+eq\s+"([^"]{1,64})"\s*\]$/i', $path, $match) === 1 && $op === 'remove') {
-                $changed = [...$changed, ...$this->removeGroupMembers($organization, $role, [$match[1]], $default)];
-
-                continue;
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new DatabaseException('Could not commit the database transaction.');
             }
+        } catch (Throwable $e) {
+            $db->transRollback();
 
-            if ($normalized === 'displayname') {
-                throw ScimException::mutability('Group names are the organization roles and cannot be changed.');
-            }
-
-            throw ScimException::invalidPath();
+            throw $e;
         }
 
         if ($changed !== []) {
