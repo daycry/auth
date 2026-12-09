@@ -199,6 +199,11 @@ class Auth
             $disabledGroups[] = 'scim';
         }
 
+        // Same for the OpenID Connect provider (AuthIdentityProvider).
+        if (! (bool) (setting('AuthIdentityProvider.enabled') ?? false)) {
+            $disabledGroups[] = 'oidc';
+        }
+
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {
             $routeFilters = is_array($config['routeFilters']) ? array_replace($routeFilters, $config['routeFilters']) : false;

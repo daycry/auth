@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Entities;
 
+use Config\Database;
 use Daycry\Auth\Enums\IdentityType;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\UserModel;
@@ -209,7 +210,8 @@ class User extends Entity
      * fail validation, and soft-revokes all JWT refresh tokens — otherwise a
      * stolen refresh token would keep minting access tokens that carry the
      * *new* version. Use for "log out everywhere"; called automatically on ban
-     * and password change. API access tokens (X-API-KEY) are not affected.
+     * and password change. OpenID Connect provider refresh tokens are revoked
+     * too. API access tokens (X-API-KEY) are not affected.
      */
     public function revokeIssuedTokens(): void
     {
@@ -222,5 +224,12 @@ class User extends Entity
         $this->token_version = (int) ($this->token_version ?? 0) + 1;
 
         service('jwtTokenRepository')->softRevokeAllRefreshTokens((int) $this->id, 'tokens_revoked');
+
+        // Refresh tokens issued by the OpenID Connect provider, once migrated.
+        $db    = Database::connect(setting('Auth.DBGroup'));
+        $table = (string) (setting('Auth.tables')['oidc_refresh_tokens'] ?? 'auth_oidc_refresh_tokens');
+        if ($db->tableExists($db->prefixTable($table), false)) {
+            service('oidcTokenRepository')->revokeForUser((int) $this->id);
+        }
     }
 }

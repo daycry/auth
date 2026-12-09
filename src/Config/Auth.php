@@ -92,6 +92,11 @@ class Auth extends BaseConfig
         'sso_domains'              => 'auth_sso_domains',
         'sso_replay'               => 'auth_sso_replay',
         'scim_tokens'              => 'auth_scim_tokens',
+        // OpenID Connect provider (AuthIdentityProvider)
+        'oidc_clients'             => 'auth_oidc_clients',
+        'oidc_authorization_codes' => 'auth_oidc_authorization_codes',
+        'oidc_refresh_tokens'      => 'auth_oidc_refresh_tokens',
+        'oidc_consents'            => 'auth_oidc_consents',
     ];
 
     /** AUTHENTICATION CONFIGURATION */
@@ -439,6 +444,11 @@ class Auth extends BaseConfig
         'organization-invitation-email' => '\Daycry\Auth\Views\Email\organization_invitation_email',
         'sso-login'                     => '\Daycry\Auth\Views\sso_login',
         'sso-saml-bounce'               => '\Daycry\Auth\Views\sso_saml_bounce',
+        // OpenID Connect provider (AuthIdentityProvider)
+        'oidc_consent' => '\Daycry\Auth\Views\oidc\consent',
+        'oidc_error'   => '\Daycry\Auth\Views\oidc\error',
+        'oidc_logout'  => '\Daycry\Auth\Views\oidc\logout',
+        'oidc_apps'    => '\Daycry\Auth\Views\oidc\apps',
     ];
 
     /**
@@ -752,6 +762,24 @@ class Auth extends BaseConfig
             ['get', 'scim/v2/Groups', 'ScimController::groups', 'scim-groups'],
             ['get', 'scim/v2/Groups/(:segment)', 'ScimController::group/$1', 'scim-group'],
             ['patch', 'scim/v2/Groups/(:segment)', 'ScimController::patchGroup/$1', 'scim-group-patch'],
+        ],
+        // OpenID Connect provider. Registered only when
+        // AuthIdentityProvider::$enabled is true. oauth2/token, oauth2/revoke
+        // and oauth2/userinfo are machine-to-machine: exempt them from CSRF.
+        'oidc' => [
+            ['get', '.well-known/openid-configuration', 'OidcController::discovery', 'oidc-discovery'],
+            ['get', 'oauth2/jwks', 'OidcController::jwks', 'oidc-jwks'],
+            ['get', 'oauth2/authorize', 'OidcController::authorize', 'oidc-authorize'],
+            ['get', 'oauth2/authorize/resume/(:segment)', 'OidcController::resume/$1', 'oidc-authorize-resume'],
+            ['post', 'oauth2/authorize/consent', 'OidcController::consent', 'oidc-consent'],
+            ['post', 'oauth2/token', 'OidcController::token', 'oidc-token'],
+            ['get', 'oauth2/userinfo', 'OidcController::userinfo', 'oidc-userinfo'],
+            ['post', 'oauth2/userinfo', 'OidcController::userinfo', 'oidc-userinfo-post'],
+            ['post', 'oauth2/revoke', 'OidcController::revoke', 'oidc-revoke'],
+            ['get', 'oauth2/logout', 'OidcController::logout', 'oidc-logout'],
+            ['post', 'oauth2/logout', 'OidcController::confirmLogout', 'oidc-logout-confirm'],
+            ['get', 'account/security/apps', 'OidcAppsController::index', 'oidc-apps', 'auth:session'],
+            ['post', 'account/security/apps/(:segment)/revoke', 'OidcAppsController::revoke/$1', 'oidc-apps-revoke', 'auth:session'],
         ],
     ];
 
