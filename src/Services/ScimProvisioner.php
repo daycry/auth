@@ -27,11 +27,13 @@ use Daycry\Auth\Exceptions\OrganizationException;
 use Daycry\Auth\Exceptions\ScimException;
 use Daycry\Auth\Interfaces\OrganizationRepositoryInterface;
 use Daycry\Auth\Interfaces\ScimProvisionerInterface;
+use Daycry\Auth\Interfaces\UserDirectoryInterface;
+use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\OrganizationMemberModel;
 use Daycry\Auth\Models\RememberModel;
 use Daycry\Auth\Models\UserIdentityModel;
-use Daycry\Auth\Models\UserModel;
 use Throwable;
 
 /**
@@ -89,11 +91,16 @@ class ScimProvisioner implements ScimProvisionerInterface
         return new OrganizationRoles();
     }
 
-    protected function users(): UserModel
+    protected function users(): UserProviderInterface
     {
-        $provider = auth()->getProvider();
-        if (! $provider instanceof UserModel) {
-            throw new LogicException('SCIM provisioning requires Auth::$userProvider to be ' . UserModel::class . ' or a subclass.');
+        return auth()->getProvider();
+    }
+
+    protected function directory(): UserDirectoryInterface
+    {
+        $provider = $this->users();
+        if (! $provider instanceof UserDirectoryInterface) {
+            throw new LogicException('SCIM directory lookups require Auth::$userProvider to implement ' . UserDirectoryInterface::class . '.');
         }
 
         return $provider;
@@ -159,7 +166,7 @@ class ScimProvisioner implements ScimProvisionerInterface
             $this->addMember($organization, $existing, $role, $options);
             $this->audit(self::AUDIT_USER_LINKED, $organization, (int) $existing->id);
             Events::trigger('scim-user-linked', $organization, $existing);
-            $user = $existing;
+            $user = $this->reload($existing);
         } else {
             $user = $this->createAccount($organization, $email, $role, $options);
             $this->audit(self::AUDIT_USER_CREATED, $organization, (int) $user->id);
@@ -168,7 +175,7 @@ class ScimProvisioner implements ScimProvisionerInterface
 
         $membership = $this->repository()->membership($organization->id, (int) $user->id) ?? throw ScimException::notFound('User not found.');
 
-        return $this->userResource($organization, $this->reload($user), $membership);
+        return $this->userResource($organization, $user, $membership);
     }
 
     public function replaceUser(Organization $organization, string $id, array $body): array
@@ -574,32 +581,19 @@ class ScimProvisioner implements ScimProvisionerInterface
      */
     protected function createAccount(Organization $organization, string $email, string $role, array $options): User
     {
-        $users = $this->users();
-        $db    = Database::connect(setting('Auth.DBGroup'));
-        if (! $db->transException(true)->transBegin()) {
-            throw new DatabaseException('Could not start the database transaction.');
-        }
+        $users = UserProvisioning::requireProvider($this->users());
 
-        try {
+        return UserProvisioning::transaction(function () use ($users, $organization, $email, $role, $options): User {
             $user = $users->createUserEntity([
                 'username' => $this->usernameFrom($email),
                 'active'   => true,
             ]);
             $user->setEmail($email);
-            $users->save($user);
-            $user = $users->findById($users->getInsertID()) ?? throw new LogicException('The provisioned account could not be read back.');
-            $users->addToDefaultGroup($user);
+            $user = $users->createUser($user);
             $this->repository()->addMember($organization->id, (int) $user->id, $role, $options + ['managed' => true, 'managed_source' => OrganizationMembership::SOURCE_SCIM]);
-            if (! $db->transStatus() || ! $db->transCommit()) {
-                throw new DatabaseException('Could not commit the database transaction.');
-            }
-        } catch (Throwable $e) {
-            $db->transRollback();
 
-            throw $e;
-        }
-
-        return $user;
+            return $user;
+        });
     }
 
     /**
@@ -678,7 +672,7 @@ class ScimProvisioner implements ScimProvisionerInterface
     protected function findMember(Organization $organization, string $id): array
     {
         $user = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) === 1
-            ? $this->users()->where('uuid', strtolower($id))->first()
+            ? $this->directory()->findByUuid(strtolower($id))
             : null;
         $membership = $user instanceof User ? $this->repository()->membership($organization->id, (int) $user->id) : null;
 
@@ -743,7 +737,7 @@ class ScimProvisioner implements ScimProvisionerInterface
         $emails = $this->emailsFor($ids);
         $byId   = [];
 
-        foreach ($this->users()->whereIn('id', $ids)->findAll() as $user) {
+        foreach ($this->directory()->findByIds($ids) as $user) {
             if (isset($emails[(int) $user->id])) {
                 $user->setEmail($emails[(int) $user->id]);
             }

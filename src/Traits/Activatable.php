@@ -14,16 +14,9 @@ declare(strict_types=1);
 namespace Daycry\Auth\Traits;
 
 use Daycry\Auth\Authentication\Actions\EmailActivator;
-use Daycry\Auth\Models\UserModel;
 
 trait Activatable
 {
-    private function activatableUserModel(): UserModel
-    {
-        /** @var UserModel */
-        return model(UserModel::class);
-    }
-
     /**
      * Returns true if the user has been activated
      * and activation is required after registration.
@@ -47,7 +40,7 @@ trait Activatable
      */
     public function activate(): void
     {
-        $this->activatableUserModel()->update($this->id, ['active' => 1]);
+        auth()->getProvider()->update($this->id, ['active' => 1]);
     }
 
     /**
@@ -55,7 +48,7 @@ trait Activatable
      */
     public function deactivate(): void
     {
-        $this->activatableUserModel()->update($this->id, ['active' => 0]);
+        auth()->getProvider()->update($this->id, ['active' => 0]);
     }
 
     /**

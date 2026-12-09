@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Daycry\Auth\Libraries\Oauth;
 
 use CodeIgniter\Events\Events;
-use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Config\AuthOAuth as AuthConfig;
@@ -24,8 +23,8 @@ use Daycry\Auth\Exceptions\AuthenticationException;
 use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Libraries\Oauth\ProfileResolver\ProfileResolverFactory;
+use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\UserIdentityModel;
-use Daycry\Auth\Models\UserModel;
 use League\OAuth2\Client\Grant\RefreshToken;
 use League\OAuth2\Client\Provider\AbstractProvider;
 use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
@@ -462,11 +461,15 @@ class OauthManager
                 }
 
                 $this->assertNotBanned($user);
+                $this->createIdentity((int) $user->id, $socialId, (string) ($name ?? $email), $token, $extraJson);
             } else {
-                $user = $this->registerUser($provider, $email);
-            }
+                $user = UserProvisioning::transaction(function () use ($provider, $email, $socialId, $name, $token, $extraJson): User {
+                    $created = $this->registerUser($provider, $email);
+                    $this->createIdentity((int) $created->id, $socialId, (string) ($name ?? $email), $token, $extraJson);
 
-            $this->createIdentity((int) $user->id, $socialId, (string) ($name ?? $email), $token, $extraJson);
+                    return $created;
+                });
+            }
         }
 
         auth()->login($user);
@@ -544,34 +547,16 @@ class OauthManager
     }
 
     /**
-     * Creates the local account for a first-time social login and adds it to
-     * the default group.
-     *
-     * Registration needs insert-ID and default-group support, which only
-     * UserModel (or a subclass) provides — the same requirement as the
-     * register form. A provider that merely implements UserProviderInterface
-     * is rejected up front instead of failing after the user row is written.
-     *
-     * @throws LogicException When the configured provider cannot register users.
+     * Creates the local account for a first-time social login.
      */
     protected function registerUser(UserProviderInterface $provider, string $email): User
     {
-        if (! $provider instanceof UserModel) {
-            throw new LogicException(
-                'OAuth auto-registration requires Auth::$userProvider to be ' . UserModel::class . ' or a subclass; got ' . $provider::class . '.',
-            );
-        }
+        $users = UserProvisioning::requireProvider($provider);
 
-        $user = new User([
+        return $users->createUser($users->createUserEntity([
             'username' => explode('@', $email)[0] . '_' . bin2hex(random_bytes(3)),
             'active'   => true,
-        ]);
-        $provider->save($user);
-
-        $user = $provider->findById($provider->getInsertID());
-        $provider->addToDefaultGroup($user);
-
-        return $user;
+        ]));
     }
 
     /**

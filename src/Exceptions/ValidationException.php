@@ -18,6 +18,36 @@ use Config\Services;
 
 class ValidationException extends RuntimeException
 {
+    /**
+     * @var array<string, string>
+     */
+    private array $fieldErrors = [];
+
+    /**
+     * @param array<string, string> $errors
+     */
+    public static function forFields(array $errors): self
+    {
+        $message = 'Validation error:';
+
+        foreach ($errors as $field => $error) {
+            $message .= ' [' . $field . '] ' . $error;
+        }
+
+        $exception              = new self($message);
+        $exception->fieldErrors = $errors;
+
+        return $exception;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function errors(): array
+    {
+        return $this->fieldErrors;
+    }
+
     public static function validationtMethodParamsError($param)
     {
         $parser = Services::parser();

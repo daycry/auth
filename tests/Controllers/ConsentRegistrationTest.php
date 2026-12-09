@@ -19,7 +19,13 @@ use CodeIgniter\Test\FeatureTestTrait;
 use Config\Services;
 use Daycry\Auth\Auth as AuthService;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Entities\UserConsent;
+use Daycry\Auth\Exceptions\ValidationException;
+use Daycry\Auth\Interfaces\ConsentRepositoryInterface;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\ComposableUserProvider;
 use Tests\Support\DatabaseTestCase;
+use Tests\Support\ProvisionedUser;
 
 /**
  * @internal
@@ -108,9 +114,14 @@ final class ConsentRegistrationTest extends DatabaseTestCase
         $this->dontSeeInDatabase($this->tables['users'], ['username' => 'alice']);
     }
 
-    public function testRegistrationRecordsRequiredAndTickedOptionalConsents(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRegistrationRecordsRequiredAndTickedOptionalConsents(bool $customProvider): void
     {
         $this->boot();
+        if ($customProvider) {
+            $this->injectMockAttributes(['userProvider' => ComposableUserProvider::class]);
+        }
         $events = new ArrayObject();
         Events::on('consent-accepted', static function (mixed ...$args) use ($events): void {
             $events[] = $args[1] . '@' . $args[2];
@@ -119,13 +130,52 @@ final class ConsentRegistrationTest extends DatabaseTestCase
         $result = $this->post('register', $this->form(['terms' => '1', 'privacy' => 'on', 'marketing' => '1']));
 
         $result->assertRedirect();
-        $user = model(config('Auth')->userProvider)->findByCredentials(['email' => 'alice@example.com']);
+        if ($customProvider) {
+            $this->assertInstanceOf(ProvisionedUser::class, auth('session')->user());
+        }
+
+        $user = auth()->getProvider()->findByCredentials(['email' => 'alice@example.com']);
         $this->assertInstanceOf(User::class, $user);
+        $this->assertTrue($user->active);
         $this->seeInDatabase($this->tables['user_consents'], ['user_id' => $user->id, 'document' => 'terms', 'version' => '2026-01-01', 'ip_address' => '0.0.0.0']);
         $this->seeInDatabase($this->tables['user_consents'], ['user_id' => $user->id, 'document' => 'privacy', 'version' => '3']);
         $this->seeInDatabase($this->tables['user_consents'], ['user_id' => $user->id, 'document' => 'marketing', 'version' => '1']);
         $this->assertSame(['terms@2026-01-01', 'privacy@3', 'marketing@1'], $events->getArrayCopy());
         $this->assertSame([], $user->pendingRequiredConsents());
+    }
+
+    public function testConsentWriteFailureRollsBackRegistration(): void
+    {
+        $this->boot();
+        $this->injectMockAttributes(['userProvider' => ComposableUserProvider::class]);
+        $events = new ArrayObject();
+        Events::on('consent-accepted', static function () use ($events): void {
+            $events[] = 'accepted';
+        });
+
+        $store      = service('consentRepository');
+        $repository = $this->createMock(ConsentRepositoryInterface::class);
+        $repository->expects($this->exactly(2))->method('record')->willReturnCallback(
+            static function (int|string $userId, string $document, string $version, ?string $ip, ?string $agent) use ($store): UserConsent {
+                if ($document === 'privacy') {
+                    throw ValidationException::forFields(['consent.privacy' => 'Write rejected.']);
+                }
+
+                return $store->record($userId, $document, $version, $ip, $agent);
+            },
+        );
+        Services::injectMock('consentRepository', $repository);
+
+        $result = $this->withBodyFormat('json')->post('register', $this->form(['terms' => true, 'privacy' => true]));
+
+        $result->assertStatus(422);
+        $this->assertSame(['consent.privacy' => 'Write rejected.'], json_decode($result->getJSON(), true)['errors']);
+        $this->dontSeeInDatabase($this->tables['users'], ['username' => 'alice']);
+        $this->dontSeeInDatabase($this->tables['identities'], ['secret' => 'alice@example.com']);
+        $this->seeNumRecords(0, $this->tables['groups_users'], []);
+        $this->seeNumRecords(0, $this->tables['user_consents'], []);
+        $this->assertSame([], $events->getArrayCopy());
+        $this->assertFalse(auth()->loggedIn());
     }
 
     public function testUntickedOptionalConsentIsNotRecorded(): void

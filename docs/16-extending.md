@@ -74,6 +74,18 @@ class UserModel extends \Daycry\Auth\Models\UserModel
 }
 ```
 
+## User Provisioning
+
+Set `Auth::$userProvider` to a provider implementing `UserProvisioningInterface` to support registration, OAuth account creation, LDAP and enterprise SSO just-in-time creation, and SCIM account creation. The standard `UserModel` already implements it. Providers for existing accounts can continue to implement only `UserProviderInterface`.
+
+- `createUserEntity()` builds an unsaved instance of the provider's user class.
+- `createUser()` persists the account, its supplied e-mail credentials and its default group, then returns the persisted entity with its ID and UUID. Use `ValidationException::forFields()` to return field errors to the registration form or JSON client.
+- Implement `UserDirectoryInterface` for SCIM lookups by UUID and batched internal IDs.
+
+The five flows open a transaction on the shared `Auth.DBGroup` connection. Use that connection for account and related writes so they can be rolled back together. The library stores consents, external identities and organization memberships through the repositories used by each flow. Configure compatible repositories and registration validation rules when changing the default storage schema. External writes on another connection require their own consistency strategy.
+
+Register controller subclasses can customize `provisionRegistration()` for any provisioning provider. Existing `saveNewUser()` overrides continue to run for `UserModel` providers within the registration transaction.
+
 ---
 
 ## Events

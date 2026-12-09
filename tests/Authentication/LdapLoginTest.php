@@ -24,8 +24,11 @@ use Daycry\Auth\Models\GroupModel;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Result;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\ComposableUserProvider;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\FakeLdapConnection;
+use Tests\Support\ProvisionedUser;
 
 /**
  * LDAP / Active Directory as a credential source of the session authenticator.
@@ -102,8 +105,14 @@ final class LdapLoginTest extends DatabaseTestCase
         $this->assertSame('ldaps', (new AuthLdap())->encryption);
     }
 
-    public function testSuccessfulDirectoryLoginProvisionsAndSignsIn(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSuccessfulDirectoryLoginProvisionsAndSignsIn(bool $customProvider): void
     {
+        if ($customProvider) {
+            $this->injectMockAttributes(['userProvider' => ComposableUserProvider::class]);
+        }
+
         $result = $this->attempt('ada@example.com', 'Directory-Pass-1');
 
         $this->assertTrue($result->isOK(), (string) $result->reason());
@@ -117,7 +126,7 @@ final class LdapLoginTest extends DatabaseTestCase
             'type'    => IdentityType::LDAP->value,
             'secret'  => 'guid:0123456789abcdef0123456789abcdef',
         ]);
-        $this->assertInstanceOf(User::class, $user);
+        $this->assertInstanceOf($customProvider ? ProvisionedUser::class : User::class, $user);
         $this->assertTrue($user->inGroup('ldapadmins'));
         $this->assertFalse($user->inGroup('ldapeditors'));
 

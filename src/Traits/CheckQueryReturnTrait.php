@@ -49,13 +49,7 @@ trait CheckQueryReturnTrait
         $validationErrors = $this->validation->getErrors();
 
         if ($validationErrors !== []) {
-            $message = 'Validation error:';
-
-            foreach ($validationErrors as $field => $error) {
-                $message .= ' [' . $field . '] ' . $error;
-            }
-
-            throw new ValidationException($message);
+            throw ValidationException::forFields($validationErrors);
         }
     }
 

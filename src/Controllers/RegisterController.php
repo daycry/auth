@@ -17,14 +17,15 @@ use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
-use Config\Database;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\ValidationException;
+use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Interfaces\UserProvisioningInterface;
 use Daycry\Auth\Libraries\Consent\ConsentDocuments;
+use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Validation\ValidationRules;
 use stdClass;
-use Throwable;
 
 /**
  * Class RegisterController
@@ -34,6 +35,9 @@ use Throwable;
  */
 class RegisterController extends BaseAuthController
 {
+    // Bridges the existing void saveNewUser() hook to the persisted result.
+    private ?User $savedUser = null;
+
     /**
      * Displays the registration form.
      */
@@ -104,7 +108,7 @@ class RegisterController extends BaseAuthController
         }
 
         // Save the user
-        $users             = $this->getUserProvider();
+        $users             = UserProvisioning::requireProvider($this->getUserProvider());
         $allowedPostFields = array_keys($rules);
         $user              = $this->getUserEntity();
         $user->fill($this->authInput($allowedPostFields));
@@ -115,20 +119,15 @@ class RegisterController extends BaseAuthController
         $consents = $this->acceptedConsents();
 
         try {
-            $this->saveNewUser($users, $user, $consents);
-        } catch (ValidationException) {
-            if ($this->expectsJsonResponse()) {
-                return $this->authJsonResponse(['status' => 'error', 'errors' => $users->errors()], 422);
+            $user = $this->provisionRegistration($users, $user, $consents);
+        } catch (ValidationException $e) {
+            $errors = $e->errors();
+            if ($errors === [] && $users instanceof UserModel) {
+                $errors = $users->errors();
             }
 
-            return redirect()->to(config('Auth')->registerRoute())->withInput()->with('errors', $users->errors());
+            return $this->registrationErrors($errors === [] ? ['user' => lang('Auth.invalidUser')] : $errors);
         }
-
-        // Get complete user object with ID
-        $user = $users->findById($users->getInsertID());
-
-        // Add to default group
-        $users->addToDefaultGroup($user);
 
         // Consent rows were committed with the user: announce them now.
         foreach ($consents as $document => $version) {
@@ -163,39 +162,64 @@ class RegisterController extends BaseAuthController
     }
 
     /**
-     * Saves the new user. With consents to record, the user row, its login
-     * identity and the consent rows are written in one transaction.
+     * Saves the account and accepted consents in the same transaction.
      *
      * @param array<string, string> $consents document => version
      *
      * @throws ValidationException
      */
+    protected function provisionRegistration(UserProvisioningInterface $users, User $user, array $consents): User
+    {
+        return UserProvisioning::transaction(function () use ($users, $user, $consents): User {
+            if (! $users instanceof UserModel) {
+                $created = $users->createUser($user);
+                $this->recordConsents($created, $consents);
+
+                return $created;
+            }
+
+            try {
+                $this->saveNewUser($users, $user, $consents);
+                if ($this->savedUser !== null) {
+                    return $this->savedUser;
+                }
+            } finally {
+                $this->savedUser = null;
+            }
+
+            // An existing override may save the row without calling parent.
+            $created = $users->findById($users->getInsertID()) ?? throw new LogicException('The registered account could not be read back.');
+            $users->addToDefaultGroup($created);
+
+            return $created;
+        });
+    }
+
+    /**
+     * @param array<string, string> $consents document => version
+     *
+     * Legacy hook for model-based providers. For new overrides, use
+     * provisionRegistration() to support any provisioning provider.
+     */
     protected function saveNewUser(UserModel $users, User $user, array $consents): void
     {
-        if ($consents === []) {
-            $users->save($user);
+        $this->savedUser = $users->createUser($user);
+        $this->recordConsents($this->savedUser, $consents);
+    }
 
+    /**
+     * @param array<string, string> $consents document => version
+     */
+    private function recordConsents(User $user, array $consents): void
+    {
+        if ($consents === []) {
             return;
         }
 
-        $db = Database::connect(setting('Auth.DBGroup'));
-        $db->transException(true)->transStart();
+        $userAgent = (string) $this->request->getUserAgent();
 
-        try {
-            $users->save($user);
-
-            $userId    = $users->getInsertID();
-            $userAgent = (string) $this->request->getUserAgent();
-
-            foreach ($consents as $document => $version) {
-                service('consentRepository')->record($userId, $document, $version, $this->request->getIPAddress(), $userAgent === '' ? null : $userAgent);
-            }
-
-            $db->transComplete();
-        } catch (Throwable $e) {
-            $db->transRollback();
-
-            throw $e;
+        foreach ($consents as $document => $version) {
+            service('consentRepository')->record($user->id, $document, $version, $this->request->getIPAddress(), $userAgent === '' ? null : $userAgent);
         }
     }
 
@@ -258,17 +282,11 @@ class RegisterController extends BaseAuthController
     /**
      * Returns the User provider
      */
-    protected function getUserProvider(): UserModel
+    protected function getUserProvider(): UserProviderInterface
     {
-        $provider = model(setting('Auth.userProvider'));
+        $class = setting('Auth.userProvider');
 
-        // An explicit check, not assert(): assertions are disabled in production
-        // (zend.assertions=-1), where a wrong provider would fatal later instead.
-        if (! $provider instanceof UserModel) {
-            throw new LogicException('Config Auth.userProvider must be ' . UserModel::class . ' or a subclass.');
-        }
-
-        return $provider;
+        return is_string($class) && is_a($class, UserModel::class, true) ? model($class) : auth()->getProvider();
     }
 
     /**
@@ -276,7 +294,7 @@ class RegisterController extends BaseAuthController
      */
     protected function getUserEntity(): User
     {
-        return new User();
+        return UserProvisioning::requireProvider($this->getUserProvider())->createUserEntity();
     }
 
     /**

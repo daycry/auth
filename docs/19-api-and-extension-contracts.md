@@ -134,5 +134,7 @@ an interface is an extension boundary, not permission to weaken those rules.
 Replacing the WebAuthn repository also replaces the enrollment checks and
 credential list used by the User entity. Existing `UserProviderInterface`,
 `AuthenticatorInterface`, `PasswordValidatorInterface`, `ActionInterface`, and
-`JWTAdapterInterface` remain available. See [Extending](16-extending.md) for
-events, custom users and the service registration pattern.
+`JWTAdapterInterface` remain available. Providers can opt into account creation
+with `UserProvisioningInterface` and SCIM directory queries with
+`UserDirectoryInterface`. See [User Provisioning](16-extending.md#user-provisioning)
+for the provider and transaction requirements.

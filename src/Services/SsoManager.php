@@ -14,9 +14,7 @@ declare(strict_types=1);
 namespace Daycry\Auth\Services;
 
 use CodeIgniter\Events\Events;
-use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\HTTP\IncomingRequest;
-use Config\Database;
 use Daycry\Auth\Authorization\OrganizationRoles;
 use Daycry\Auth\Entities\Organization;
 use Daycry\Auth\Entities\OrganizationMembership;
@@ -24,17 +22,16 @@ use Daycry\Auth\Entities\SsoConnection;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Enums\IdentityType;
-use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Exceptions\SsoException;
 use Daycry\Auth\Interfaces\OrganizationRepositoryInterface;
 use Daycry\Auth\Interfaces\SsoConnectionRepositoryInterface;
 use Daycry\Auth\Interfaces\SsoManagerInterface;
+use Daycry\Auth\Interfaces\UserProviderInterface;
 use Daycry\Auth\Libraries\Sso\OidcClient;
 use Daycry\Auth\Libraries\Sso\SamlServiceProvider;
+use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\LoginModel;
 use Daycry\Auth\Models\UserIdentityModel;
-use Daycry\Auth\Models\UserModel;
-use Throwable;
 
 /**
  * Default enterprise SSO orchestration.
@@ -84,14 +81,9 @@ class SsoManager implements SsoManagerInterface
         return service('ssoSamlProvider');
     }
 
-    protected function users(): UserModel
+    protected function users(): UserProviderInterface
     {
-        $provider = auth()->getProvider();
-        if (! $provider instanceof UserModel) {
-            throw new LogicException('Enterprise SSO requires Auth::$userProvider to be ' . UserModel::class . ' or a subclass.');
-        }
-
-        return $provider;
+        return auth()->getProvider();
     }
 
     public function connectionForEmail(string $email): ?SsoConnection
@@ -344,31 +336,20 @@ class SsoManager implements SsoManagerInterface
      */
     protected function provision(Organization $organization, SsoConnection $connection, string $type, string $subject, string $email, string $role): User
     {
-        $users = $this->users();
-        $db    = Database::connect(setting('Auth.DBGroup'));
-        if (! $db->transException(true)->transBegin()) {
-            throw new DatabaseException('Could not start the database transaction.');
-        }
+        $users = UserProvisioning::requireProvider($this->users());
 
-        try {
+        $user = UserProvisioning::transaction(function () use ($users, $organization, $type, $subject, $email, $role): User {
             $user = $users->createUserEntity([
                 'username' => $this->usernameFrom($email),
                 'active'   => true,
             ]);
             $user->setEmail($email);
-            $users->save($user);
-            $user = $users->findById($users->getInsertID()) ?? throw new LogicException('The provisioned account could not be read back.');
-            $users->addToDefaultGroup($user);
+            $user = $users->createUser($user);
             $this->identities()->insert(['user_id' => $user->id, 'type' => $type, 'secret' => $subject, 'name' => $email]);
             $this->organizations()->addMember($organization->id, (int) $user->id, $role, ['managed' => true, 'managed_source' => OrganizationMembership::SOURCE_SSO]);
-            if (! $db->transStatus() || ! $db->transCommit()) {
-                throw new DatabaseException('Could not commit the database transaction.');
-            }
-        } catch (Throwable $e) {
-            $db->transRollback();
 
-            throw $e;
-        }
+            return $user;
+        });
 
         Events::trigger('sso-user-provisioned', $user, $organization, (string) $connection->uuid);
 

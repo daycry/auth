@@ -17,12 +17,15 @@ use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\Test\DatabaseTestTrait;
+use Config\Services;
 use Daycry\Auth\Config\AuthOAuth as AuthConfig;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Enums\IdentityType;
 use Daycry\Auth\Exceptions\AuthenticationException;
+use Daycry\Auth\Interfaces\OAuthTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Interfaces\UserProvisioningInterface;
 use Daycry\Auth\Libraries\Oauth\OauthManager;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\UserModel;
@@ -32,7 +35,11 @@ use League\OAuth2\Client\Provider\GenericResourceOwner;
 use League\OAuth2\Client\Token\AccessToken;
 use League\OAuth2\Client\Token\AccessTokenInterface;
 use Mockery;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+use RuntimeException;
+use Tests\Support\ComposableUserProvider;
+use Tests\Support\ProvisionedUser;
 use Tests\Support\TestCase;
 
 /**
@@ -88,9 +95,15 @@ final class OauthManagerTest extends TestCase
         $this->manager->handleCallback('code', 'invalid_state');
     }
 
-    public function testHandleCallbackSuccessCreatesUser(): void
+    #[TestWith([false, false])]
+    #[TestWith([true, false])]
+    #[TestWith([false, true])]
+    public function testHandleCallbackCreatesUserAndIdentityTogether(bool $customProvider, bool $identityWriteFails): void
     {
         session()->set('oauth2state', 'valid_state');
+        if ($customProvider) {
+            $this->injectMockAttributes(['userProvider' => ComposableUserProvider::class]);
+        }
 
         // Mock Provider
         $provider    = Mockery::mock(AbstractProvider::class);
@@ -114,25 +127,37 @@ final class OauthManagerTest extends TestCase
 
         $this->manager->setProviderInstance($provider, 'generic');
 
-        // Execute
+        if ($identityWriteFails) {
+            $repository = $this->createMock(OAuthTokenRepositoryInterface::class);
+            $repository->expects($this->once())->method('createOAuthIdentity')->willThrowException(new RuntimeException('Identity write rejected.'));
+            Services::injectMock('oauthTokenRepository', $repository);
+
+            try {
+                $this->manager->handleCallback('auth_code', 'valid_state');
+                $this->fail('Expected the identity write exception.');
+            } catch (RuntimeException $e) {
+                $this->assertSame('Identity write rejected.', $e->getMessage());
+            }
+
+            $this->seeNumRecords(0, 'users', []);
+            $this->seeNumRecords(0, 'auth_groups_users', []);
+            $this->assertFalse(auth()->loggedIn());
+
+            return;
+        }
+
         $user = $this->manager->handleCallback('auth_code', 'valid_state');
 
-        // Assert User Created
-        $this->assertInstanceOf(User::class, $user);
+        if ($customProvider) {
+            $this->assertInstanceOf(ProvisionedUser::class, $user);
+        }
+
         $this->seeInDatabase('users', ['id' => $user->id]);
-
-        // Assert Identity Created
-        // Let's check processUser logic in OauthManager.php if it sets username from name.
-
-        // Assert Identity Created
         $this->seeInDatabase('auth_users_identities', [
             'type'   => 'oauth_generic',
             'secret' => 'social_123',
         ]);
 
-        // Login check? The manager logs the user in?
-        // Manager processUser: "if (! $user->loggedIn()) { $auth->login($user); }"
-        // Let's verify logged in status if possible, or trust the logic flow.
         $this->assertTrue(auth()->loggedIn());
     }
 
@@ -966,12 +991,8 @@ final class OauthManagerTest extends TestCase
         $this->assertNotSame('', (string) $extra['profile_fetched_at']);
     }
 
-    public function testHandleCallbackRegistrationRequiresUserModelProvider(): void
+    public function testHandleCallbackRegistrationRequiresProvisioningCapability(): void
     {
-        // A provider that only implements UserProviderInterface cannot create
-        // users (no getInsertID()/addToDefaultGroup()); it used to fatal with
-        // "Call to undefined method" — now it fails fast with a clear error
-        // before anything is written.
         session()->set('oauth2state', 'valid_state');
 
         $userProvider = Mockery::mock(UserProviderInterface::class);
@@ -1001,7 +1022,7 @@ final class OauthManagerTest extends TestCase
             $this->manager->handleCallback('auth_code', 'valid_state');
             $this->fail('Expected a LogicException for a provider that cannot register users.');
         } catch (LogicException $e) {
-            $this->assertStringContainsString(UserModel::class, $e->getMessage());
+            $this->assertStringContainsString(UserProvisioningInterface::class, $e->getMessage());
         } finally {
             $property->setValue($auth, null);
         }

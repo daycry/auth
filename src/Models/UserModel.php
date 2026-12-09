@@ -15,20 +15,22 @@ namespace Daycry\Auth\Models;
 
 use CodeIgniter\Database\Exceptions\DataException;
 use CodeIgniter\Database\RawSql;
+use CodeIgniter\Exceptions\LogicException;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Authentication\Authenticators\Session;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Exceptions\InvalidArgumentException;
 use Daycry\Auth\Exceptions\ValidationException;
-use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Interfaces\UserDirectoryInterface;
+use Daycry\Auth\Interfaces\UserProvisioningInterface;
 use Daycry\Auth\Traits\GeneratesUuid;
 use Faker\Generator;
 
 /**
  * @phpstan-consistent-constructor
  */
-class UserModel extends BaseModel implements UserProviderInterface
+class UserModel extends BaseModel implements UserDirectoryInterface, UserProvisioningInterface
 {
     use GeneratesUuid;
 
@@ -85,6 +87,19 @@ class UserModel extends BaseModel implements UserProviderInterface
         $class = is_a($this->returnType, User::class, true) ? $this->returnType : User::class;
 
         return new $class($data);
+    }
+
+    public function createUser(User $user): User
+    {
+        if ($user->id !== null) {
+            throw new InvalidArgumentException('Cannot create an account from a user that already has an ID.');
+        }
+
+        $this->save($user);
+        $created = $this->findById($this->getInsertID()) ?? throw new LogicException('The provisioned account could not be read back.');
+        $this->addToDefaultGroup($created);
+
+        return $created;
     }
 
     /**
@@ -369,6 +384,16 @@ class UserModel extends BaseModel implements UserProviderInterface
     public function findById($id): ?User
     {
         return $this->find($id);
+    }
+
+    public function findByUuid(string $uuid): ?User
+    {
+        return $this->where('uuid', strtolower($uuid))->first();
+    }
+
+    public function findByIds(array $ids): array
+    {
+        return $ids === [] ? [] : $this->whereIn('id', $ids)->findAll();
     }
 
     /**

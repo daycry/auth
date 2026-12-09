@@ -25,9 +25,12 @@ use Daycry\Auth\Models\RememberModel;
 use Daycry\Auth\Models\ScimTokenModel;
 use Daycry\Auth\Models\UserModel;
 use Daycry\Auth\Services\ScimProvisioner;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\ComposableUserProvider;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\ListensToEvents;
 use Tests\Support\Organizations\OrganizationFixtures;
+use Tests\Support\ProvisionedUser;
 
 /**
  * @internal
@@ -180,11 +183,17 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->json($this->scim('get', 'scim/v2/Schemas/' . ScimProvisioner::SCHEMA_USER), 200);
     }
 
-    public function testCreateProvisionsAManagedPasswordlessAccount(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCreateProvisionsAManagedPasswordlessAccount(bool $customProvider): void
     {
+        if ($customProvider) {
+            $this->injectMockAttributes(['userProvider' => ComposableUserProvider::class]);
+        }
+
         $events = [];
-        $this->listen('scim-user-created', static function ($org, $user) use (&$events): void {
-            $events[] = $user->id;
+        $this->listen('scim-user-created', static function ($org, User $user) use (&$events): void {
+            $events[] = $user;
         });
 
         $result   = $this->scim('post', 'scim/v2/Users', ['schemas' => [ScimProvisioner::SCHEMA_USER], 'userName' => 'New.Hire@Acme.test', 'externalId' => 'okta-1', 'displayName' => 'New Hire']);
@@ -195,6 +204,9 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->assertTrue($resource['active']);
         $this->assertSame('member', $resource['groups'][0]['value']);
         $this->assertSame($resource['meta']['location'], $result->response()->getHeaderLine('Location'));
+        $this->assertSame($resource, $this->json($this->scim('get', 'scim/v2/Users/' . $resource['id']), 200));
+        $list = $this->json($this->scim('get', 'scim/v2/Users'), 200);
+        $this->assertContains($resource['id'], array_column($list['Resources'], 'id'));
 
         $user       = $this->userByUuid($resource['id']);
         $membership = $this->orgRepository()->membership($this->org->id, (int) $user->id);
@@ -202,7 +214,12 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->assertTrue($membership->isManaged());
         $this->assertSame('scim', $membership->managed_source);
         $this->assertTrue(service('passwords')->verify('', (string) $user->getEmailIdentity()->secret2), 'Provisioned accounts have no usable password.');
-        $this->assertSame([$user->id], $events);
+        $this->assertCount(1, $events);
+        if ($customProvider) {
+            $this->assertInstanceOf(ProvisionedUser::class, $events[0]);
+        }
+
+        $this->assertSame($user->id, $events[0]->id);
         $this->seeInDatabase($this->tables['audit_logs'], ['event_type' => ScimProvisioner::AUDIT_USER_CREATED, 'user_id' => $user->id]);
 
         $this->scimError($this->scim('post', 'scim/v2/Users', ['userName' => 'new.hire@acme.test']), 409, 'uniqueness');

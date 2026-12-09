@@ -21,8 +21,9 @@ use Daycry\Auth\Enums\IdentityType;
 use Daycry\Auth\Exceptions\LdapException;
 use Daycry\Auth\Interfaces\LdapAuthenticatorInterface;
 use Daycry\Auth\Interfaces\LdapConnectionInterface;
+use Daycry\Auth\Interfaces\UserProvisioningInterface;
+use Daycry\Auth\Libraries\UserProvisioning;
 use Daycry\Auth\Models\UserIdentityModel;
-use Daycry\Auth\Models\UserModel;
 use Throwable;
 
 /**
@@ -271,8 +272,8 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
     {
         $provider = auth()->getProvider();
 
-        if (! $provider instanceof UserModel) {
-            log_message('error', 'LDAP JIT provisioning requires Auth::$userProvider to be ' . UserModel::class . ' or a subclass.');
+        if (! $provider instanceof UserProvisioningInterface) {
+            log_message('error', 'LDAP JIT provisioning requires Auth::$userProvider to implement ' . UserProvisioningInterface::class . '.');
 
             return null;
         }
@@ -292,15 +293,12 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
             $user->password = '';
         }
 
-        $provider->save($user);
-        $user = $provider->findById($provider->getInsertID());
+        $user = UserProvisioning::transaction(function () use ($provider, $user, $reference, $entry): User {
+            $created = $provider->createUser($user);
+            $this->linkIdentity($created, $reference, $entry);
 
-        if (! $user instanceof User) {
-            return null;
-        }
-
-        $provider->addToDefaultGroup($user);
-        $this->linkIdentity($user, $reference, $entry);
+            return $created;
+        });
 
         service('auditLogger')->record(AuditLogger::EVENT_LDAP_PROVISIONED, (int) $user->id, ['dn' => $this->dnOf($entry)]);
         Events::trigger('ldap-user-provisioned', $user);
@@ -425,11 +423,10 @@ class LdapAuthenticator implements LdapAuthenticatorInterface
         $base = substr((string) preg_replace('/[^a-z0-9._-]/', '', strtolower($candidate)), 0, 24);
         $base = $base === '' ? 'ldap' : $base;
 
-        /** @var UserModel $users */
-        $users    = model(UserModel::class);
+        $users    = auth()->getProvider();
         $username = $base;
 
-        while ($users->where('username', $username)->countAllResults() > 0) {
+        while ($users->findByCredentials(['username' => $username]) instanceof User) {
             $username = $base . '_' . bin2hex(random_bytes(2));
         }
 

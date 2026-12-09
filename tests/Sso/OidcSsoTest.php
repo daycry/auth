@@ -19,6 +19,9 @@ use Daycry\Auth\Entities\SsoConnection;
 use Daycry\Auth\Enums\IdentityType;
 use Daycry\Auth\Libraries\Sso\OidcClient;
 use Daycry\Auth\Models\UserModel;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\ComposableUserProvider;
+use Tests\Support\ProvisionedUser;
 use Tests\Support\Sso\FakeOidcProvider;
 use Tests\Support\Sso\SsoTestCase;
 
@@ -85,12 +88,21 @@ final class OidcSsoTest extends SsoTestCase
         $this->assertSame(url_to('sso-oidc-callback', $this->oidc->uuid), $query['redirect_uri']);
     }
 
-    public function testSuccessfulSignInVerifiesTheIdTokenAndProvisions(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSuccessfulSignInVerifiesTheIdTokenAndProvisions(bool $customProvider): void
     {
+        if ($customProvider) {
+            $this->injectMockAttributes(['userProvider' => ComposableUserProvider::class]);
+        }
+
         $query             = $this->start();
         $this->idp->claims = ['groups' => ['Admins']];
 
         $this->oidcCallback(['code' => 'good-code', 'state' => $query['state']])->assertRedirectTo(config('Auth')->loginRedirect());
+        if ($customProvider) {
+            $this->assertInstanceOf(ProvisionedUser::class, auth('session')->user());
+        }
 
         $userId = $this->loggedInUserId();
         $this->assertNotNull($userId);
