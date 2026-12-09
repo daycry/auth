@@ -15,9 +15,13 @@ namespace Daycry\Auth\Models;
 
 use CodeIgniter\Model;
 use Daycry\Auth\Entities\WebAuthnCredential;
+use Daycry\Auth\Exceptions\DatabaseException;
+use Daycry\Auth\Traits\HydratesInsertedRow;
 
 class WebAuthnCredentialModel extends Model
 {
+    use HydratesInsertedRow;
+
     protected $primaryKey     = 'id';
     protected $returnType     = WebAuthnCredential::class;
     protected $useSoftDeletes = false;
@@ -29,6 +33,7 @@ class WebAuthnCredentialModel extends Model
     protected $createdField  = 'created_at';
     protected $updatedField  = 'updated_at';
     protected $beforeInsert  = ['generateUuid'];
+    protected $afterInsert   = ['captureInsertedRow'];
 
     /**
      * @var array<string, string>
@@ -54,6 +59,23 @@ class WebAuthnCredentialModel extends Model
         }
 
         return $data;
+    }
+
+    /**
+     * Inserts a credential row and returns it without reading it back (a read
+     * right after the insert can miss the row behind a read/write splitter or
+     * replica; see {@see HydratesInsertedRow}).
+     *
+     * @param array<string, mixed> $row
+     *
+     * @throws DatabaseException When the insert fails.
+     */
+    public function createCredential(array $row): WebAuthnCredential
+    {
+        /** @var WebAuthnCredential $credential */
+        $credential = $this->insertAndHydrate($row);
+
+        return $credential;
     }
 
     public function firstActiveByCredentialId(string $credentialId): ?WebAuthnCredential

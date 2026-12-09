@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Tests\Authentication\Services;
 
+use CodeIgniter\Config\Factories;
 use Daycry\Auth\Authentication\Services\DeviceSessionRecorder;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Tests\Support\DatabaseTestCase;
@@ -72,6 +73,56 @@ final class DeviceSessionRecorderTest extends DatabaseTestCase
         // Verify it appears in active sessions
         $active = $model->getActiveForUser($this->user);
         $this->assertCount(1, $active);
+    }
+
+    public function testRecordSessionSurvivesReplicaLagAndSwallowsInsertFailure(): void
+    {
+        $startedHere = false;
+
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            @session_start();
+            $startedHere = true;
+        }
+
+        $sid = session_id();
+
+        try {
+            $this->assertNotSame('', $sid, 'A native session id is required for this test.');
+
+            // 1) The read-back misses the row (replica lag): still recorded.
+            Factories::injectMock('models', DeviceSessionModel::class, new class () extends DeviceSessionModel {
+                public function find($id = null)
+                {
+                    return null;
+                }
+            });
+
+            $this->recorder->recordSession($this->user, '10.0.0.7');
+
+            $this->seeInDatabase($this->tables['device_sessions'], [
+                'user_id'    => $this->user->id,
+                'session_id' => $sid,
+            ]);
+
+            // 2) The insert fails outright: the error is logged, never thrown,
+            // because device tracking must not break the login.
+            Factories::injectMock('models', DeviceSessionModel::class, new class () extends DeviceSessionModel {
+                public function insert($row = null, bool $returnID = true)
+                {
+                    return false;
+                }
+            });
+
+            $this->recorder->recordSession($this->user, '10.0.0.8');
+
+            $this->assertLogContains('error', 'DeviceSessionRecorder::recordSession failed: Insert into');
+        } finally {
+            Factories::reset('models');
+
+            if ($startedHere) {
+                @session_destroy();
+            }
+        }
     }
 
     public function testTerminateCurrentSessionDeletesRecord(): void

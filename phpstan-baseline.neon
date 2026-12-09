@@ -433,6 +433,12 @@ parameters:
 			path: tests/Authentication/JWT/DaycryJWTAdapterTest.php
 
 		-
+			rawMessage: 'Call to internal static method CodeIgniter\Config\Factories::injectMock() from outside its root namespace CodeIgniter.'
+			identifier: staticMethod.internal
+			count: 2
+			path: tests/Authentication/Services/DeviceSessionRecorderTest.php
+
+		-
 			rawMessage: 'Call to method setCookie() of internal class CodeIgniter\Superglobals from outside its root namespace CodeIgniter.'
 			identifier: method.internalClass
 			count: 5
