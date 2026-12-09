@@ -15,6 +15,8 @@ namespace Tests\Models;
 
 use Cose\Algorithms;
 use Daycry\Auth\Models\UserModel;
+use Daycry\Auth\Models\WebAuthnCredentialModel;
+use Daycry\Auth\Models\WebAuthnCredentialRepository;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\WebAuthn\SuppressesWebauthnDeprecations;
 use Tests\Support\WebAuthn\VirtualAuthenticator;
@@ -91,5 +93,33 @@ final class WebAuthnCredentialRepositoryTest extends DatabaseTestCase
         $this->assertTrue($repo->revokeByUuid((int) $user->id, (string) $entity->uuid));
         $this->assertNotInstanceOf(CredentialRecord::class, $repo->findRecordByCredentialId($entity->credential_id));
         $this->assertSame(0, $repo->countActiveForUser((int) $user->id));
+    }
+
+    /**
+     * Regression: store() must not read the new row back. Behind a
+     * read/write splitter or replica the SELECT can miss it and find()
+     * returns null (TypeError on the typed return).
+     */
+    public function testStoreDoesNotDependOnReadingTheRowBack(): void
+    {
+        $user  = fake(UserModel::class);
+        $model = new class () extends WebAuthnCredentialModel {
+            public function find($id = null)
+            {
+                return null; // the read node has not replicated the row yet
+            }
+        };
+        $repo = new WebAuthnCredentialRepository($model, service('webAuthnSerializer'));
+
+        $record = $this->makeRecord('example.com', (string) $user->uuid);
+        $entity = $repo->store((int) $user->id, $record, 'Lagging Key');
+
+        $this->assertGreaterThan(0, $entity->id);
+        $this->assertSame((int) $user->id, $entity->user_id);
+        $this->assertSame('Lagging Key', $entity->name);
+        $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/i', (string) $entity->uuid);
+        $this->assertNotNull($entity->created_at);
+        $this->assertNull($entity->revoked_at);
+        $this->assertSame(1, $repo->countActiveForUser((int) $user->id));
     }
 }

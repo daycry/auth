@@ -103,7 +103,7 @@ class WebAuthnCredentialRepository implements WebAuthnCredentialRepositoryInterf
     {
         $credentialId = $this->b64url($record->publicKeyCredentialId);
 
-        $id = $this->model->insert([
+        return $this->model->createCredential([
             'user_id'       => $userId,
             'credential_id' => $credentialId,
             'credential'    => $this->serializer->serialize($record, 'json'),
@@ -112,12 +112,7 @@ class WebAuthnCredentialRepository implements WebAuthnCredentialRepositoryInterf
             'sign_count'    => $record->counter,
             'transports'    => json_encode($record->transports),
             'aaguid'        => $record->aaguid->toRfc4122(),
-        ], true);
-
-        /** @var WebAuthnCredential $row */
-        $row = $this->model->find($id);
-
-        return $row;
+        ]);
     }
 
     public function updateCounter(CredentialRecord $record): void

@@ -16,11 +16,14 @@ namespace Daycry\Auth\Models;
 use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\DeviceSession;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Traits\GeneratesUuid;
+use Daycry\Auth\Traits\HydratesInsertedRow;
 
 class DeviceSessionModel extends BaseModel
 {
     use GeneratesUuid;
+    use HydratesInsertedRow;
 
     protected $primaryKey     = 'id';
     protected $returnType     = DeviceSession::class;
@@ -40,6 +43,7 @@ class DeviceSessionModel extends BaseModel
     protected $createdField  = 'created_at';
     protected $updatedField  = 'updated_at';
     protected $beforeInsert  = ['generateUuid'];
+    protected $afterInsert   = ['captureInsertedRow'];
 
     protected function initialize(): void
     {
@@ -105,6 +109,12 @@ class DeviceSessionModel extends BaseModel
 
     /**
      * Creates a new device session record.
+     *
+     * The returned entity is built from the row that was written, not read
+     * back: a read right after the insert can miss the row behind a
+     * read/write splitter or replica (see {@see HydratesInsertedRow}).
+     *
+     * @throws DatabaseException When the insert fails.
      */
     public function createSession(User $user, string $sessionId, string $ipAddress, ?string $userAgent = null): DeviceSession
     {
@@ -119,9 +129,10 @@ class DeviceSessionModel extends BaseModel
             'last_active' => Time::now()->format('Y-m-d H:i:s'),
         ];
 
-        $id = $this->insert($data, true);
+        /** @var DeviceSession $session */
+        $session = $this->insertAndHydrate($data);
 
-        return $this->find($id);
+        return $session;
     }
 
     /**

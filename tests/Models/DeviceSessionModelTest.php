@@ -16,8 +16,10 @@ namespace Tests\Models;
 use CodeIgniter\Events\Events;
 use Daycry\Auth\Entities\DeviceSession;
 use Daycry\Auth\Entities\User;
+use Daycry\Auth\Exceptions\DatabaseException;
 use Daycry\Auth\Models\DeviceSessionModel;
 use Daycry\Auth\Models\UserModel;
+use ReflectionProperty;
 use Tests\Support\DatabaseTestCase;
 
 /**
@@ -53,6 +55,95 @@ final class DeviceSessionModelTest extends DatabaseTestCase
         $this->assertSame('203.0.113.1', $session->ip_address);
         $this->assertNotSame('', (string) $session->uuid);
         $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/i', (string) $session->uuid);
+    }
+
+    /**
+     * Regression: behind a read/write splitter or replica, the SELECT issued
+     * right after the INSERT can miss the new row. createSession() used to
+     * return find($id) and died with "Return value must be of type
+     * DeviceSession, null returned".
+     */
+    public function testCreateSessionDoesNotDependOnReadingTheRowBack(): void
+    {
+        $user    = $this->makeUser();
+        $devices = new class () extends DeviceSessionModel {
+            public function find($id = null)
+            {
+                return null; // the read node has not replicated the row yet
+            }
+        };
+
+        $session = $devices->createSession($user, 'sid-lag', '203.0.113.9', 'Mozilla/5.0 Firefox/110.0 Linux');
+
+        $this->assertGreaterThan(0, $session->id);
+        $this->assertSame((int) $user->id, $session->user_id);
+        $this->assertSame('sid-lag', $session->session_id);
+        $this->assertSame('203.0.113.9', $session->ip_address);
+        $this->assertSame('Firefox on Linux', $session->device_name);
+        $this->assertSame('Mozilla/5.0 Firefox/110.0 Linux', $session->user_agent);
+        $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/i', (string) $session->uuid);
+        $this->assertNotNull($session->created_at);
+        $this->assertNotNull($session->updated_at);
+        $this->assertNotNull($session->last_active);
+        $this->assertNull($session->logged_out_at);
+        $this->assertNull($session->trusted_until);
+        $this->assertTrue($session->isActive());
+
+        // The returned entity matches what was actually stored.
+        $stored = $this->devices->find($session->id);
+        $this->assertInstanceOf(DeviceSession::class, $stored);
+        $this->assertSame($stored->uuid, $session->uuid);
+        $expected = $stored->toRawArray();
+        $actual   = $session->toRawArray();
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
+    /**
+     * Regression: with DBDebug = false a failed INSERT makes insert() return
+     * false; find(false) then returned null and surfaced as a TypeError.
+     */
+    public function testCreateSessionThrowsClearDatabaseExceptionWhenInsertFails(): void
+    {
+        $user    = $this->makeUser();
+        $devices = new class () extends DeviceSessionModel {
+            protected function initialize(): void
+            {
+                parent::initialize();
+
+                $this->table = 'missing_device_sessions_table';
+            }
+        };
+
+        $db       = db_connect();
+        $previous = $db->DBDebug;
+        $property = new ReflectionProperty($db, 'DBDebug');
+        $property->setValue($db, false);
+
+        try {
+            $devices->createSession($user, 'secret-session-id', '203.0.113.1');
+            $this->fail('A failed insert must throw.');
+        } catch (DatabaseException $e) {
+            $this->assertStringStartsWith('Insert into "missing_device_sessions_table" failed', $e->getMessage());
+            // The SQL (and with it the PHP session id) must not leak into logs.
+            $this->assertStringNotContainsString('secret-session-id', $e->getMessage());
+        } finally {
+            $property->setValue($db, $previous);
+        }
+    }
+
+    public function testCreateSessionReportsValidationErrorsWhenInsertIsRejected(): void
+    {
+        $user    = $this->makeUser();
+        $devices = new class () extends DeviceSessionModel {
+            protected $validationRules = ['ip_address' => 'valid_ip'];
+        };
+
+        $this->expectException(DatabaseException::class);
+        $this->expectExceptionMessageMatches('/^Insert into "[^"]+" failed: ip_address: /');
+
+        $devices->createSession($user, 'sid-invalid', 'not-an-ip');
     }
 
     public function testGetActiveForUserExcludesTerminated(): void
