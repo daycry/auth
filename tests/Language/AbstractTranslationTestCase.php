@@ -223,6 +223,15 @@ abstract class AbstractTranslationTestCase extends TestCase
         // universal abbreviations or simply combine parameters with signs,
         // or are newly added and pending translation by the community.
         static $excludedKeyTranslations = [
+            // Authentication messages awaiting community translations
+            'Auth.invalidLibraryImplementation',
+            'Auth.invalidParamsForMethod',
+            'Auth.passwordConfirmRequired',
+            'Auth.passwordExpired',
+            'Auth.passwordHistoryReuse',
+            'Auth.textRestApiKeyTimeLimit',
+            'Auth.textRestIpAddressTimeLimit',
+            'Auth.unsetPasswordLength',
             'Auth.dataExportTooLarge',
             'Auth.mfaEnrollmentRequired',
             'Auth.mfaVerificationRequired',

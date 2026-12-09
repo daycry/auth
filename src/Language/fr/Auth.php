@@ -12,6 +12,16 @@ declare(strict_types=1);
  */
 
 return [
+    // Authentication and configuration messages
+    'invalidLibraryImplementation' => 'The authentication library configuration is invalid.',
+    'invalidParamsForMethod'       => 'Invalid value for the {param} parameter.',
+    'passwordConfirmRequired'      => 'Please confirm your identity to continue.',
+    'passwordExpired'              => 'Your password has expired. Please change it to continue.',
+    'passwordHistoryReuse'         => 'Choose a password you have not used recently.',
+    'textRestApiKeyTimeLimit'      => 'Too many requests for this API key. Try again later.',
+    'textRestIpAddressTimeLimit'   => 'Too many requests from this IP address. Try again later.',
+    'unsetPasswordLength'          => 'The minimum password length is not configured.',
+
     // Exceptions
     'unknownAuthenticator'  => '{0} n\'est pas un authentificateur valide.',
     'unknownUserProvider'   => 'Impossible de déterminer le User Provider à utiliser.',

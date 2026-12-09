@@ -21,7 +21,7 @@ use CodeIgniter\I18n\Time;
  *
  * @property Time|null   $accepted_at
  * @property string      $email
- * @property Time        $expires_at
+ * @property Time|null   $expires_at
  * @property int         $id
  * @property int|null    $invited_by
  * @property int         $organization_id
