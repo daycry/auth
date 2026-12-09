@@ -96,6 +96,9 @@ default) so existing installations keep their behaviour.
   8.2 run was stopped once the three blocks and the targeted reruns passed.
   Evidence is in the ignored `build/roadmap-php82-tests.log`,
   `build/roadmap-part-*.log` and `build/roadmap-events-verified.log` files.
+- Rector 2.9.4 was verified serially after dropping its retired rules and
+  loading the CodeIgniter cache config for the PHPStan extension. The initial
+  pass examined all 696 files. The five affected files passed the recheck.
 - Verification used SQLite fixtures, test providers and virtual passkeys.
 
 ## Pause 2026-11-18 18:15 — resume state

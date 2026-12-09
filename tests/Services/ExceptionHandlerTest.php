@@ -192,11 +192,7 @@ final class ExceptionHandlerTest extends DatabaseTestCase
         $response = $this->createStub(ResponseInterface::class);
 
         // Controller without fail method
-        $controller = new class () {
-            public function someOtherMethod(): void
-            {
-            }
-        };
+        $controller = new class () {};
 
         // Expect the original exception to be re-thrown
         $this->expectException(Exception::class);

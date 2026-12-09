@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Tests\Models;
 
 use CodeIgniter\Events\Events;
+use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\DeviceSession;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\DatabaseException;
@@ -82,7 +83,7 @@ final class DeviceSessionModelTest extends DatabaseTestCase
         $this->assertSame('Firefox on Linux', $session->device_name);
         $this->assertSame('Mozilla/5.0 Firefox/110.0 Linux', $session->user_agent);
         $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/i', (string) $session->uuid);
-        $this->assertNotNull($session->updated_at);
+        $this->assertInstanceOf(Time::class, $session->updated_at);
         $this->assertNull($session->logged_out_at);
         $this->assertNull($session->trusted_until);
         $this->assertTrue($session->isActive());

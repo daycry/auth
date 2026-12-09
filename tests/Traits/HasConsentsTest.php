@@ -15,6 +15,7 @@ namespace Tests\Traits;
 
 use ArrayObject;
 use CodeIgniter\Events\Events;
+use CodeIgniter\I18n\Time;
 use Daycry\Auth\Entities\User;
 use Daycry\Auth\Exceptions\InvalidArgumentException;
 use Daycry\Auth\Models\ConsentRepository;
@@ -150,7 +151,7 @@ final class HasConsentsTest extends DatabaseTestCase
         $this->assertTrue($this->user->withdrawConsent('marketing'));
         $this->assertFalse($this->user->hasAcceptedCurrent('marketing'));
         $this->assertSame(['marketing'], $captured->getArrayCopy());
-        $this->assertNotNull($this->user->consents()[0]->withdrawn_at, 'the legal proof row is kept');
+        $this->assertInstanceOf(Time::class, $this->user->consents()[0]->withdrawn_at, 'the legal proof row is kept');
         $this->seeInDatabase($this->tables['audit_logs'], [
             'user_id'    => $this->user->id,
             'event_type' => AuditLogger::EVENT_CONSENT_WITHDRAWN,
