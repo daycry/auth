@@ -27,6 +27,9 @@ These services are shared, and the library resolves them through `service()`. Ov
 | `webAuthnManager`, `webAuthnCredentialRepository`, ... | see [WebAuthn](15-webauthn.md) | Passkey ceremonies and storage |
 | `captchaVerifier` | `Libraries\Captcha\HttpCaptchaVerifier` | Another CAPTCHA provider, metrics (see [CAPTCHA](24-captcha.md)) |
 | `consentRepository` | `Models\ConsentRepository` | Consent history storage (see [Consent](25-consent.md)) |
+| `organizationRepository`, `organizationContext`, `organizationInvitationMailer` | see [Organizations](32-organizations.md#extension-points) | Tenant storage, current organization, invitation e-mails |
+| `ssoManager`, `ssoConnectionRepository`, `ssoOidcClient`, `ssoSamlProvider` | see [Enterprise SSO](33-enterprise-sso.md#extension-points) | SAML/OIDC sign-in, connection storage |
+| `scimProvisioner`, `scimTokenRepository` | see [SCIM](34-scim.md#extension-points) | SCIM Users/Groups, SCIM tokens |
 
 ```php
 // app/Config/Services.php

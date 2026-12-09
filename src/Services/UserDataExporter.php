@@ -73,7 +73,41 @@ class UserDataExporter implements UserDataExporterInterface
             'password_history' => $this->collectPasswordHistoryMeta($user),
             'backup_codes'     => $this->collectBackupCodesMeta($user),
             'consents'         => $this->collectConsents($user),
-        ];
+        ] + $this->collectOrganizations($user);
+    }
+
+    /**
+     * Organization memberships (only while organizations are enabled).
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    protected function collectOrganizations(User $user): array
+    {
+        if (! (bool) (setting('AuthOrganizations.enabled') ?? false)) {
+            return [];
+        }
+
+        $repository = service('organizationRepository');
+        $rows       = $repository->membershipsForUser((int) $user->id);
+        $this->assertWithinLimit(count($rows));
+        $result = [];
+
+        foreach ($rows as $membership) {
+            $organization = $repository->findById($membership->organization_id);
+            $result[]     = [
+                'organization'   => $organization?->uuid,
+                'name'           => $organization?->name,
+                'role'           => $membership->role,
+                'status'         => $membership->status,
+                'managed'        => $membership->isManaged(),
+                'managed_source' => $membership->managed_source,
+                'external_id'    => $membership->external_id,
+                'profile'        => $membership->profile ?? [],
+                'joined_at'      => (string) ($membership->created_at ?? ''),
+            ];
+        }
+
+        return ['organizations' => $result];
     }
 
     /**

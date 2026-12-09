@@ -23,6 +23,7 @@ use Daycry\Auth\Filters\ForcePasswordResetFilter;
 use Daycry\Auth\Filters\GateFilter;
 use Daycry\Auth\Filters\GroupFilter;
 use Daycry\Auth\Filters\MfaRequiredFilter;
+use Daycry\Auth\Filters\OrganizationFilter;
 use Daycry\Auth\Filters\PasswordAgeFilter;
 use Daycry\Auth\Filters\PasswordConfirmFilter;
 use Daycry\Auth\Filters\PermissionFilter;
@@ -53,6 +54,7 @@ class Registrar
                 'mfa-required'     => MfaRequiredFilter::class,
                 'captcha'          => CaptchaFilter::class,
                 'consent'          => ConsentFilter::class,
+                'organization'     => OrganizationFilter::class,
             ],
         ];
     }

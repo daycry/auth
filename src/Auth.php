@@ -187,6 +187,18 @@ class Auth
             $disabledGroups[] = 'oauth-backchannel';
         }
 
+        // Organizations, enterprise SSO and SCIM: each group exists only when enabled.
+        $organizations = (bool) (setting('AuthOrganizations.enabled') ?? false);
+        if (! $organizations) {
+            $disabledGroups[] = 'organizations';
+        }
+        if (! $organizations || ! (bool) (setting('AuthOrganizations.ssoEnabled') ?? false)) {
+            $disabledGroups[] = 'sso';
+        }
+        if (! $organizations || ! (bool) (setting('AuthOrganizations.scimEnabled') ?? false)) {
+            $disabledGroups[] = 'scim';
+        }
+
         $routeFilters = config('Auth')->routeFilters;
         if (array_key_exists('routeFilters', $config)) {
             $routeFilters = is_array($config['routeFilters']) ? array_replace($routeFilters, $config['routeFilters']) : false;

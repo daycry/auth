@@ -33,7 +33,10 @@ use Throwable;
  * Removes every identity (login e-mail + password, OAuth, tokens, pending
  * codes), device sessions, remember-me tokens, passkeys, TOTP backup codes,
  * password history and the login history (successful sign-ins by user id,
- * failed attempts by the login e-mail), then overwrites the users row.
+ * failed attempts by the login e-mail), organization memberships and the
+ * invitations sent to the e-mail, then overwrites the users row. The last
+ * owner of an organization that still has other members is refused (transfer
+ * ownership first); an organization whose only member is erased is deleted.
  * Everything runs in one transaction; a failure rolls back and is rethrown.
  *
  * Shared by `php spark auth:gdpr anonymize` and the self-service account
@@ -56,6 +59,12 @@ class UserAnonymizer implements UserAnonymizerInterface
         $db->transException(true)->transStart();
 
         try {
+            // First, so a refusal (last owner of an organization that still
+            // has members) leaves the account untouched.
+            if ($db->tableExists((string) (setting('Auth.tables')['organization_users'] ?? ''))) {
+                service('organizationRepository')->eraseUser($userId, $email);
+            }
+
             model(UserIdentityModel::class)->where('user_id', $userId)->delete();
             model(DeviceSessionModel::class)->where('user_id', $userId)->delete();
             model(RememberModel::class)->where('user_id', $userId)->delete();

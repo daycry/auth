@@ -66,6 +66,7 @@ final class FilterAliasesTest extends TestCase
             'token-scope',
             'password-age',
             'password-confirm',
+            'organization',
         ] as $alias) {
             yield $alias => [$alias];
         }

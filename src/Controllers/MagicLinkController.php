@@ -111,6 +111,12 @@ class MagicLinkController extends BaseAuthController
         $email = $this->authInput('email');
         $user  = $this->provider->findByCredentials(['email' => $email]);
 
+        // Accounts of an SSO-enforced domain sign in through their IdP: send
+        // nothing, keep the generic response (no enumeration).
+        if ($user !== null && service('ssoManager')->requiresSso($user)) {
+            $user = null;
+        }
+
         if ($delivery === 'code') {
             // Session-bound: remember the requested email regardless of whether
             // it exists (anti-enumeration), then show the code form.

@@ -29,7 +29,8 @@
     },
     "suggest": {
         "daycry/jobs": "Schedule maintenance commands such as `php spark auth:purge` from within CodeIgniter instead of a system cron",
-        "ext-ldap": "Required for LDAP / Active Directory sign-in (Config\\AuthLdap)"
+        "ext-ldap": "Required for LDAP / Active Directory sign-in (Config\\AuthLdap)",
+        "onelogin/php-saml": "Required (^4) for SAML 2.0 enterprise SSO connections (AuthOrganizations::$ssoEnabled)"
     },
     "require-dev":
     {
@@ -38,6 +39,7 @@
         "codeigniter4/framework": "^4",
         "deptrac/deptrac": "^4",
         "mockery/mockery": "^1.0",
+        "onelogin/php-saml": "^4",
         "phpstan/phpstan-strict-rules": "^2",
         "phpunit/phpcov": "^10.0",
         "phpunit/phpunit": "^11.5.50"

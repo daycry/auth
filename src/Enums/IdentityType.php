@@ -47,4 +47,13 @@ enum IdentityType: string
     {
         return 'oauth_' . $provider;
     }
+
+    /**
+     * Build the identity type string of an enterprise SSO connection: the
+     * IdP subject is unique per connection, never across connections.
+     */
+    public static function ssoConnection(string $connectionUuid): string
+    {
+        return 'sso_' . $connectionUuid;
+    }
 }
