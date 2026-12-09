@@ -232,6 +232,13 @@ class Session extends Base implements AuthenticatorInterface
         $givenPassword = $credentials['password'];
         unset($credentials['password']);
 
+        // Enterprise SSO enforcement by e-mail domain, before any account
+        // lookup (the answer depends on the domain only: no enumeration).
+        $ssoRequired = $this->ssoEnforcement(isset($credentials['email']) ? (string) $credentials['email'] : null);
+        if ($ssoRequired instanceof Result) {
+            return $ssoRequired;
+        }
+
         // Find the existing user
         $user = $this->provider->findByCredentials($credentials);
 
@@ -261,6 +268,15 @@ class Session extends Base implements AuthenticatorInterface
             ]);
         }
 
+        // Username sign-in: the e-mail is known only now. Checked after the
+        // password so the refusal cannot be used to probe usernames.
+        if (! isset($credentials['email'])) {
+            $ssoRequired = $this->ssoEnforcement($user->getEmail());
+            if ($ssoRequired instanceof Result) {
+                return $ssoRequired;
+            }
+        }
+
         // Check to see if the password needs to be rehashed.
         // This would be due to the hash algorithm or hash
         // cost changing since the last time that a user
@@ -278,6 +294,28 @@ class Session extends Base implements AuthenticatorInterface
         return new Result([
             'success'   => true,
             'extraInfo' => $user,
+        ]);
+    }
+
+    /**
+     * Enterprise SSO enforcement (`AuthOrganizations` connections with
+     * `enforce`): members of those e-mail domains must sign in through their
+     * identity provider, so password sign-in is refused with a pointer to SSO.
+     * A no-op while organizations or SSO are disabled.
+     */
+    protected function ssoEnforcement(?string $email): ?Result
+    {
+        if ($email === null || $email === '' || ! (bool) (setting('AuthOrganizations.enabled') ?? false) || ! (bool) (setting('AuthOrganizations.ssoEnabled') ?? false)) {
+            return null;
+        }
+
+        if (service('ssoManager')->enforcedConnectionFor($email) === null) {
+            return null;
+        }
+
+        return new Result([
+            'success' => false,
+            'reason'  => lang('AuthOrganizations.ssoRequired'),
         ]);
     }
 

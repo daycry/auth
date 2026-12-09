@@ -62,15 +62,15 @@ class ScimController extends BaseAuthController
 
     public function serviceProviderConfig(): ResponseInterface
     {
-        return $this->handle(fn (): array => [
-            'schemas'          => ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
-            'documentationUri' => 'https://github.com/daycry/auth/blob/master/docs/34-scim.md',
-            'patch'            => ['supported' => true],
-            'bulk'             => ['supported' => false, 'maxOperations' => 0, 'maxPayloadSize' => 0],
-            'filter'           => ['supported' => true, 'maxResults' => max(1, (int) (setting('AuthOrganizations.scimMaxResults') ?? 100))],
-            'changePassword'   => ['supported' => false],
-            'sort'             => ['supported' => false],
-            'etag'             => ['supported' => false],
+        return $this->handle(static fn (): array => [
+            'schemas'               => ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
+            'documentationUri'      => 'https://github.com/daycry/auth/blob/master/docs/34-scim.md',
+            'patch'                 => ['supported' => true],
+            'bulk'                  => ['supported' => false, 'maxOperations' => 0, 'maxPayloadSize' => 0],
+            'filter'                => ['supported' => true, 'maxResults' => max(1, (int) (setting('AuthOrganizations.scimMaxResults') ?? 100))],
+            'changePassword'        => ['supported' => false],
+            'sort'                  => ['supported' => false],
+            'etag'                  => ['supported' => false],
             'authenticationSchemes' => [[
                 'type'        => 'oauthbearertoken',
                 'name'        => 'OAuth Bearer Token',
@@ -83,7 +83,7 @@ class ScimController extends BaseAuthController
 
     public function resourceTypes(?string $id = null): ResponseInterface
     {
-        return $this->handle(function () use ($id): array {
+        return $this->handle(static function () use ($id): array {
             $types = [
                 'User'  => ['schemas' => ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'], 'id' => 'User', 'name' => 'User', 'endpoint' => '/Users', 'schema' => ScimProvisioner::SCHEMA_USER, 'meta' => ['resourceType' => 'ResourceType', 'location' => site_url('scim/v2/ResourceTypes/User')]],
                 'Group' => ['schemas' => ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'], 'id' => 'Group', 'name' => 'Group', 'endpoint' => '/Groups', 'schema' => ScimProvisioner::SCHEMA_GROUP, 'meta' => ['resourceType' => 'ResourceType', 'location' => site_url('scim/v2/ResourceTypes/Group')]],
@@ -270,7 +270,7 @@ class ScimController extends BaseAuthController
     {
         $excluded = strtolower((string) $this->queryString('excludedAttributes'));
 
-        return in_array('members', array_map('trim', explode(',', $excluded)), true);
+        return in_array('members', array_map(trim(...), explode(',', $excluded)), true);
     }
 
     /**
@@ -306,7 +306,7 @@ class ScimController extends BaseAuthController
     protected function userSchema(): array
     {
         $string = static fn (string $name, string $mutability = 'readWrite', bool $required = false, string $uniqueness = 'none'): array => [
-            'name' => $name, 'type' => 'string', 'multiValued' => false, 'required' => $required, 'caseExact' => false,
+            'name'       => $name, 'type' => 'string', 'multiValued' => false, 'required' => $required, 'caseExact' => false,
             'mutability' => $mutability, 'returned' => 'default', 'uniqueness' => $uniqueness,
         ];
 

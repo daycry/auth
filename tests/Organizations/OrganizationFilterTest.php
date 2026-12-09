@@ -31,7 +31,6 @@ final class OrganizationFilterTest extends DatabaseTestCase
     use FeatureTestTrait;
     use OrganizationFixtures;
 
-    protected $namespace;
     private User $owner;
     private User $member;
     private Organization $org;
@@ -136,6 +135,7 @@ final class OrganizationFilterTest extends DatabaseTestCase
 
         setting('AuthOrganizations.enabled', false);
         $fresh = model(UserModel::class)->findById($this->member->id);
+        $this->assertInstanceOf(User::class, $fresh);
         $this->assertSame([], $fresh->organizations());
         $this->assertNull($fresh->organizationRole($this->org->slug));
         $this->assertFalse($fresh->belongsToOrganization($this->org));

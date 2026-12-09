@@ -121,6 +121,12 @@ implementation or subclass the default when it only needs a small override.
 | `webAuthnCredentialRepository` | `WebAuthnCredentialRepositoryInterface` |
 | `webAuthnManager` | `WebAuthnManagerInterface` |
 | `mfaPolicy` | `MfaPolicyInterface` |
+| `organizationRepository` | `OrganizationRepositoryInterface` |
+| `organizationInvitationMailer` | `OrganizationInvitationMailerInterface` |
+| `ssoManager` | `SsoManagerInterface` |
+| `ssoConnectionRepository` | `SsoConnectionRepositoryInterface` |
+| `scimProvisioner` | `ScimProvisionerInterface` |
+| `scimTokenRepository` | `ScimTokenRepositoryInterface` |
 
 Repository implementations must preserve ownership, expiry and revocation
 checks. JWT rotation must atomically consume the old token and handle reuse;

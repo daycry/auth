@@ -33,6 +33,8 @@ use Daycry\Auth\Interfaces\PasswordChangeRecorderInterface;
 use Daycry\Auth\Interfaces\ScimProvisionerInterface;
 use Daycry\Auth\Interfaces\ScimTokenRepositoryInterface;
 use Daycry\Auth\Interfaces\SecurityNotifierInterface;
+use Daycry\Auth\Interfaces\SsoConnectionRepositoryInterface;
+use Daycry\Auth\Interfaces\SsoManagerInterface;
 use Daycry\Auth\Interfaces\TokenEmailSenderInterface;
 use Daycry\Auth\Interfaces\UserAnonymizerInterface;
 use Daycry\Auth\Interfaces\UserDataExporterInterface;
@@ -43,6 +45,8 @@ use Daycry\Auth\Libraries\Jose\HttpJwksProvider;
 use Daycry\Auth\Libraries\Logger;
 use Daycry\Auth\Libraries\OrganizationInvitationMailer;
 use Daycry\Auth\Libraries\SecurityNotifier;
+use Daycry\Auth\Libraries\Sso\OidcClient;
+use Daycry\Auth\Libraries\Sso\SamlServiceProvider;
 use Daycry\Auth\Libraries\TokenEmailSender;
 use Daycry\Auth\Libraries\WebAuthn\ChallengeManager;
 use Daycry\Auth\Libraries\WebAuthn\WebAuthnManager;
@@ -51,6 +55,7 @@ use Daycry\Auth\Models\JwtTokenRepository;
 use Daycry\Auth\Models\OAuthTokenRepository;
 use Daycry\Auth\Models\OrganizationRepository;
 use Daycry\Auth\Models\ScimTokenRepository;
+use Daycry\Auth\Models\SsoConnectionRepository;
 use Daycry\Auth\Models\UserIdentityModel;
 use Daycry\Auth\Models\WebAuthnCredentialModel;
 use Daycry\Auth\Models\WebAuthnCredentialRepository;
@@ -59,6 +64,7 @@ use Daycry\Auth\Services\MfaPolicy;
 use Daycry\Auth\Services\OrganizationContext;
 use Daycry\Auth\Services\PasswordChangeRecorder;
 use Daycry\Auth\Services\ScimProvisioner;
+use Daycry\Auth\Services\SsoManager;
 use Daycry\Auth\Services\UserAnonymizer;
 use Daycry\Auth\Services\UserDataExporter;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -335,6 +341,54 @@ class Services extends BaseService
         }
 
         return new ScimProvisioner();
+    }
+
+    /**
+     * Enterprise SSO connections (encrypted settings, unique domains, replay cache).
+     */
+    public static function ssoConnectionRepository(bool $getShared = true): SsoConnectionRepositoryInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ssoConnectionRepository');
+        }
+
+        return new SsoConnectionRepository();
+    }
+
+    /**
+     * Enterprise SSO orchestration (discovery, sign-in, linking, JIT, enforcement).
+     */
+    public static function ssoManager(bool $getShared = true): SsoManagerInterface
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ssoManager');
+        }
+
+        return new SsoManager();
+    }
+
+    /**
+     * OIDC relying-party client used by enterprise SSO connections.
+     */
+    public static function ssoOidcClient(bool $getShared = true): OidcClient
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ssoOidcClient');
+        }
+
+        return new OidcClient();
+    }
+
+    /**
+     * SAML 2.0 service provider used by enterprise SSO connections.
+     */
+    public static function ssoSamlProvider(bool $getShared = true): SamlServiceProvider
+    {
+        if ($getShared) {
+            return self::getSharedInstance('ssoSamlProvider');
+        }
+
+        return new SamlServiceProvider();
     }
 
     /**

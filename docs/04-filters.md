@@ -32,6 +32,7 @@ installed, so they are available in `app/Config/Filters.php` out of the box:
 | `force-reset` | `ForcePasswordResetFilter` | Force a password change. |
 | `password-age` | `PasswordAgeFilter` | Require a password younger than the configured max age. |
 | `password-confirm` | `PasswordConfirmFilter` | Require recent password re-confirmation. |
+| `organization` | `OrganizationFilter` | Require an active organization membership, optionally an organization permission (`organization:members.manage`). See [Organizations](32-organizations.md#the-organization-filter). |
 
 > **Selecting an authenticator.** There is no per-authenticator alias such as
 > `session`/`tokens`/`jwt`. Pass the authenticator name as an argument to the

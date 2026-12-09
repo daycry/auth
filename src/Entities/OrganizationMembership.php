@@ -16,14 +16,14 @@ namespace Daycry\Auth\Entities;
 /**
  * A user's membership of an organization.
  *
- * @property string|null $external_id    SCIM externalId (per organization)
+ * @property string|null $external_id     SCIM externalId (per organization)
  * @property int         $id
- * @property bool        $managed        Account provisioned by this organization (SCIM / SSO JIT)
- * @property string|null $managed_source `scim` or `sso`
+ * @property bool        $managed         Account provisioned by this organization (SCIM / SSO JIT)
+ * @property string|null $managed_source  `scim` or `sso`
  * @property int         $organization_id
- * @property array|null  $profile        Organization-scoped profile attributes (SCIM name, displayName)
+ * @property array|null  $profile         Organization-scoped profile attributes (SCIM name, displayName)
  * @property string      $role
- * @property string      $status         `active` or `suspended`
+ * @property string      $status          `active` or `suspended`
  * @property int         $user_id
  */
 class OrganizationMembership extends Entity

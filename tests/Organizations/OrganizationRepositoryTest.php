@@ -176,6 +176,7 @@ final class OrganizationRepositoryTest extends DatabaseTestCase
     public function testMembershipEventsAndAudit(): void
     {
         $seen = [];
+
         foreach (['organization-member-added', 'organization-member-removed', 'organization-member-role-changed'] as $event) {
             $this->listen($event, static function (...$args) use (&$seen, $event): void {
                 $seen[] = $event;
@@ -313,7 +314,7 @@ final class OrganizationRepositoryTest extends DatabaseTestCase
         $this->orgRepository()->addMember($org->id, (int) $member->id, 'member');
 
         $this->assertRefused(OrganizationException::LAST_OWNER, fn () => $this->orgRepository()->eraseUser((int) $owner->id, 'owner@example.com'));
-        $this->assertNotNull($this->orgRepository()->membership($org->id, (int) $owner->id));
+        $this->assertInstanceOf(OrganizationMembership::class, $this->orgRepository()->membership($org->id, (int) $owner->id));
     }
 
     public function testEraseUserRemovesMembershipsInvitationsAndDeletesOrganizationsLeftEmpty(): void

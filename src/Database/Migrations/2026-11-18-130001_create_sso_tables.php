@@ -95,12 +95,9 @@ class CreateSsoTables extends Migration
 
     public function down(): void
     {
-        $this->db->disableForeignKeyChecks();
-
+        // Children first, so the foreign keys never block the drop.
         $this->forge->dropTable($this->tables['sso_replay'], true);
         $this->forge->dropTable($this->tables['sso_domains'], true);
         $this->forge->dropTable($this->tables['sso_connections'], true);
-
-        $this->db->enableForeignKeyChecks();
     }
 }

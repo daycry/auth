@@ -34,8 +34,6 @@ final class OrganizationControllerTest extends DatabaseTestCase
     use ListensToEvents;
     use OrganizationFixtures;
 
-    protected $namespace;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -102,14 +100,14 @@ final class OrganizationControllerTest extends DatabaseTestCase
     public function testRoutesAreNotRegisteredWhileDisabled(): void
     {
         setting('AuthOrganizations.enabled', false);
-        $routes = new RouteCollection(service('locator'), config('Modules'), config('Routing'));
+        $routes = Services::routes(false);
         (new AuthService(config('Auth')))->routes($routes);
 
         $this->assertArrayNotHasKey('organizations', $routes->getRoutes('GET'));
         $this->assertArrayHasKey('login', $routes->getRoutes('GET'));
 
         setting('AuthOrganizations.enabled', true);
-        $routes = new RouteCollection(service('locator'), config('Modules'), config('Routing'));
+        $routes = Services::routes(false);
         (new AuthService(config('Auth')))->routes($routes);
         $this->assertArrayHasKey('organizations', $routes->getRoutes('GET'));
     }
@@ -257,7 +255,7 @@ final class OrganizationControllerTest extends DatabaseTestCase
 
     public function testInvitationIsWithdrawnWhenTheEmailCannotBeSent(): void
     {
-        [$owner, $org] = $this->ownerAndOrg();
+        [$owner, $org]            = $this->ownerAndOrg();
         CapturingEmail::$failNext = true;
 
         $this->postJson($owner, 'organizations/' . $org->slug . '/invitations', ['email' => 'invitee@example.com'])->assertStatus(502);

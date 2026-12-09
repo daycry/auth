@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Tests\Commands;
 
 use Daycry\Auth\Commands\OrganizationCommand;
+use Daycry\Auth\Entities\Organization;
+use Daycry\Auth\Entities\ScimToken;
 use Daycry\Auth\Test\MockInputOutput;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\Organizations\OrganizationFixtures;
@@ -58,7 +60,7 @@ final class OrganizationCommandTest extends DatabaseTestCase
         command('auth:org create Acme --slug acme -e owner@example.com');
         $this->assertStringContainsString('Organization created: Acme (slug: acme', $this->io->getOutputs());
         $org = $this->orgRepository()->findByIdentifier('acme');
-        $this->assertNotNull($org);
+        $this->assertInstanceOf(Organization::class, $org);
         $this->assertSame('owner', $owner->organizationRole($org));
 
         command('auth:org add-user acme -e member@example.com --role admin');
@@ -86,7 +88,7 @@ final class OrganizationCommandTest extends DatabaseTestCase
         $this->seeInDatabase($this->tables['scim_tokens'], ['token' => hash('sha256', $raw), 'organization_id' => $org->id, 'name' => 'Okta']);
 
         $token = service('scimTokenRepository')->findUsable($raw);
-        $this->assertNotNull($token);
+        $this->assertInstanceOf(ScimToken::class, $token);
 
         command('auth:org scim-revoke acme 00000000-0000-0000-0000-000000000000');
         $this->assertStringContainsString('SCIM token not found', $this->io->getOutputs());

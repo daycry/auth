@@ -401,6 +401,8 @@ class Auth extends BaseConfig
         'webauthn_2fa_verify' => '\Daycry\Auth\Views\webauthn_2fa_verify',
         // Organizations (Config\AuthOrganizations)
         'organization-invitation-email' => '\Daycry\Auth\Views\Email\organization_invitation_email',
+        'sso-login'                     => '\Daycry\Auth\Views\sso_login',
+        'sso-saml-bounce'               => '\Daycry\Auth\Views\sso_saml_bounce',
     ];
 
     /**
@@ -663,6 +665,16 @@ class Auth extends BaseConfig
             ['get', 'organizations/(:segment)/invitations', 'OrganizationController::invitations/$1', 'organization-invitations', 'chain'],
             ['post', 'organizations/(:segment)/invitations', 'OrganizationController::invite/$1', 'organization-invite', 'chain'],
             ['post', 'organizations/(:segment)/invitations/(:segment)/revoke', 'OrganizationController::revokeInvitation/$1/$2', 'organization-invitation-revoke', 'chain'],
+        ],
+        // Enterprise SSO: registered only when AuthOrganizations::$enabled and
+        // $ssoEnabled are true. CSRF-exempt the SAML ACS (sso/saml/*/acs).
+        'sso' => [
+            ['get', 'sso/login', 'SsoController::loginView', 'sso-login'],
+            ['post', 'sso/login', 'SsoController::login', 'sso-login-action'],
+            ['get', 'sso/oidc/(:segment)/callback', 'SsoController::oidcCallback/$1', 'sso-oidc-callback'],
+            ['post', 'sso/saml/(:segment)/acs', 'SsoController::samlAcs/$1', 'sso-saml-acs'],
+            ['get', 'sso/saml/(:segment)/metadata', 'SsoController::samlMetadata/$1', 'sso-saml-metadata'],
+            ['get', 'sso/(:segment)', 'SsoController::start/$1', 'sso-start'],
         ],
         // SCIM 2.0 (machine-to-machine, bearer token): registered only when
         // AuthOrganizations::$enabled and $scimEnabled are true. CSRF-exempt it.

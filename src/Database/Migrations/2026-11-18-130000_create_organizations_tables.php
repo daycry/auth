@@ -108,12 +108,9 @@ class CreateOrganizationsTables extends Migration
 
     public function down(): void
     {
-        $this->db->disableForeignKeyChecks();
-
+        // Children first, so the foreign keys never block the drop.
         $this->forge->dropTable($this->tables['organization_invitations'], true);
         $this->forge->dropTable($this->tables['organization_users'], true);
         $this->forge->dropTable($this->tables['organizations'], true);
-
-        $this->db->enableForeignKeyChecks();
     }
 }

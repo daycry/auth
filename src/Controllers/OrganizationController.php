@@ -238,7 +238,7 @@ class OrganizationController extends BaseAuthController
      */
     public function removeMember(string $identifier, string $userUuid): ResponseInterface
     {
-        $self = $userUuid === (string) $this->currentUser()?->uuid;
+        $self                      = $userUuid === (string) $this->currentUser()?->uuid;
         [$organization, , $denied] = $this->member($identifier, $self ? null : 'members.manage');
         if ($denied !== null) {
             return $denied;
@@ -413,7 +413,7 @@ class OrganizationController extends BaseAuthController
     /**
      * Resolves the organization for an active member, checking a permission.
      *
-     * @return array{0: Organization, 1: OrganizationMembership, 2: null}|array{0: null, 1: null, 2: ResponseInterface}
+     * @return array{0: null, 1: null, 2: ResponseInterface}|array{0: Organization, 1: OrganizationMembership, 2: null}
      */
     protected function member(string $identifier, ?string $permission = null): array
     {

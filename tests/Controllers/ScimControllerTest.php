@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Tests\Controllers;
 
 use CodeIgniter\I18n\Time;
-use CodeIgniter\Router\RouteCollection;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
@@ -39,7 +38,6 @@ final class ScimControllerTest extends DatabaseTestCase
     use ListensToEvents;
     use OrganizationFixtures;
 
-    protected $namespace;
     private Organization $org;
     private Organization $otherOrg;
     private string $token;
@@ -117,7 +115,7 @@ final class ScimControllerTest extends DatabaseTestCase
     public function testDisabledScimIsNotRoutedAndAnswers404(): void
     {
         setting('AuthOrganizations.scimEnabled', false);
-        $routes = new RouteCollection(service('locator'), config('Modules'), config('Routing'));
+        $routes = Services::routes(false);
         (new AuthService(config('Auth')))->routes($routes);
         $this->assertArrayNotHasKey('scim/v2/Users', $routes->getRoutes('GET'));
 
@@ -200,6 +198,7 @@ final class ScimControllerTest extends DatabaseTestCase
 
         $user       = $this->userByUuid($resource['id']);
         $membership = $this->orgRepository()->membership($this->org->id, (int) $user->id);
+        $this->assertInstanceOf(OrganizationMembership::class, $membership);
         $this->assertTrue($membership->isManaged());
         $this->assertSame('scim', $membership->managed_source);
         $this->assertTrue(service('passwords')->verify('', (string) $user->getEmailIdentity()->secret2), 'Provisioned accounts have no usable password.');
@@ -221,9 +220,11 @@ final class ScimControllerTest extends DatabaseTestCase
 
         $this->assertSame($existing->uuid, $resource['id']);
         $membership = $this->orgRepository()->membership($this->org->id, (int) $existing->id);
+        $this->assertInstanceOf(OrganizationMembership::class, $membership);
         $this->assertFalse($membership->isManaged());
         $fresh = model(UserModel::class)->findById($existing->id);
         $this->assertSame($existing->username, $fresh->username);
+        $this->assertInstanceOf(User::class, $fresh);
         $this->assertSame($hash, $fresh->getEmailIdentity()->secret2, 'The password must not change.');
         $this->seeInDatabase($this->tables['audit_logs'], ['event_type' => ScimProvisioner::AUDIT_USER_LINKED, 'user_id' => $existing->id]);
     }
@@ -302,6 +303,7 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->seeInDatabase($this->tables['remember_tokens'], ['user_id' => $existing->id]);
         $fresh = model(UserModel::class)->findById($existing->id);
         $this->assertSame(0, (int) ($fresh->token_version ?? 0));
+        $this->assertInstanceOf(User::class, $fresh);
         $this->assertFalse($fresh->isBanned());
     }
 
@@ -390,7 +392,6 @@ final class ScimControllerTest extends DatabaseTestCase
         $this->assertSame(204, $this->scim('delete', 'scim/v2/Users/' . $linked['id'])->response()->getStatusCode());
 
         $managedUser = $this->userByUuid($managed['id']);
-        $this->assertNotNull($managedUser);
         $this->assertNull($this->orgRepository()->membership($this->org->id, (int) $managedUser->id));
         $this->assertSame(1, (int) $managedUser->token_version, 'A managed account is signed out everywhere.');
         $this->assertSame(0, (int) ($this->userByUuid($linked['id'])->token_version ?? 0), 'A linked account keeps its sessions.');

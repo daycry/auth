@@ -23,6 +23,7 @@ php spark list Auth
 - [Audit & compliance](#audit--compliance)
   - [`auth:audit`](#authaudit)
   - [`auth:gdpr`](#authgdpr)
+- [Organizations, SSO and SCIM](#organizations-sso-and-scim)
 
 ---
 
@@ -246,6 +247,23 @@ Prompts for confirmation, then:
 | `-e <email>` | Target user by email. |
 | `-i <id>` | Target user by id (alternative to `-e`). |
 | `-o <path>` | Output path (`export` only). Defaults to stdout. |
+
+---
+
+## Organizations, SSO and SCIM
+
+Available when `AuthOrganizations::$enabled` is true.
+
+| Command | Purpose |
+|---------|---------|
+| `auth:org create "<name>" [--slug <slug>] [-e <owner>]` | Create an organization (optionally with its owner). |
+| `auth:org list` | List organizations and member counts. |
+| `auth:org add-user <org> -e <email> [--role <role>]` / `remove-user` / `set-role <org> <role>` | Manage members; the last owner is always protected. |
+| `auth:org scim-token <org> [--name <label>]` / `scim-tokens <org>` / `scim-revoke <org> <id>` | Issue (shown once), list and revoke SCIM tokens. |
+| `auth:sso create <org> --protocol oidc\|saml --name <name> --domains <list> --config <file.json> [--enabled] [--jit] [--enforce]` | Create an SSO connection (settings read from a file, stored encrypted). |
+| `auth:sso list <org>` / `set <id> ...` / `delete <id>` / `purge` | Manage connections; `purge` drops expired replay records. |
+
+See [Organizations](32-organizations.md), [Enterprise SSO](33-enterprise-sso.md) and [SCIM](34-scim.md).
 
 ---
 

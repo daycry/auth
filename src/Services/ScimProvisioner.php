@@ -349,7 +349,7 @@ class ScimProvisioner implements ScimProvisionerInterface
     /**
      * Builds a state from a full User representation (POST / PUT).
      *
-     * @param array<string, mixed>                                                                                                        $body
+     * @param array<string, mixed>                                                                                                         $body
      * @param array{active: bool, externalId: string|null, name: array<string, string>|null, displayName: string|null, email: string|null} $defaults
      *
      * @return array{active: bool, externalId: string|null, name: array<string, string>|null, displayName: string|null, email: string|null}
@@ -385,7 +385,7 @@ class ScimProvisioner implements ScimProvisionerInterface
     protected function applyPath(array $state, string $path, string $op, mixed $value): array
     {
         $path = trim($path);
-        if (stripos($path, self::SCHEMA_USER . ':') === 0) {
+        if (str_starts_with(strtolower($path), strtolower(self::SCHEMA_USER . ':'))) {
             $path = substr($path, strlen(self::SCHEMA_USER) + 1);
         }
         $key    = strtolower($path);
@@ -773,7 +773,7 @@ class ScimProvisioner implements ScimProvisionerInterface
         $targets = [];
 
         foreach ($ids as $id) {
-            [$user, $membership] = $this->findMemberOrInvalid($organization, $id);
+            [$user, $membership]      = $this->findMemberOrInvalid($organization, $id);
             $targets[(int) $user->id] = $membership;
         }
 
