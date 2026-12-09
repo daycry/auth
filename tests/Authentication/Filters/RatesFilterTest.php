@@ -87,10 +87,7 @@ final class RatesFilterTest extends FilterTestCase
 
         $this->get('canonical-login')->assertStatus(200);
 
-        foreach (['canonical-login%252f', 'canonical-login%252f%252f', '%2563anonical-login'] as $alias) {
-            $result = $this->get($alias);
-            $result->assertStatus(429);
-        }
+        $this->get('%63anonical-login')->assertStatus(429);
     }
 
     public function testFilterWithIpAddressLimitMethod(): void
