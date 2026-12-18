@@ -155,6 +155,9 @@ New per-provider option on `Daycry\Auth\Config\AuthOAuth::$providers`:
 
 ### Fixed
 
+- **Rate-limited requests answered 500 instead of 429.** `FailTooManyRequestsException` declared `authorized` as a static property; `ExceptionHandler` reads it as `$ex->authorized`, which raised an `ErrorException`. It is now a `public bool $authorized` instance property like the other auth exceptions. Code that read `FailTooManyRequestsException::$authorized` statically must read it from the exception instance.
+- **`2026-02-28-000001_add_uuid_columns` can be re-run.** It skips the column and the unique index when they already exist, so a run interrupted during the backfill (MySQL does not roll back DDL) no longer fails with "Duplicate column 'uuid'".
+- **UUID generation no longer depends on module discovery.** Apps that restrict `Config\Modules::$composerPackages['only']` without `michalsn/codeigniter4-uuid` got "Call to a member function uuid7() on null" in the migration backfill and in `UserModel`, `DeviceSessionModel` and `WebAuthnCredentialModel`. The new `Services\UuidGenerator` uses `service('uuid')` when present and builds the generator itself otherwise.
 - **OAuth callback no longer leaks internal error details** — `OauthController::callback()` flashed `$e->getMessage()` of *any* exception to the user (database errors with SQL, provider HTTP errors, misconfiguration). Only `AuthenticationException` messages (translated, user-facing) are shown now; everything else is logged and the user sees `Auth.badAttempt`.
 - **OAuth auto-registration with a custom user provider** — a first social login called `getInsertID()` / `addToDefaultGroup()`, which `UserProviderInterface` does not declare, so a provider implementing only the interface hit a fatal "Call to undefined method". It now throws a clear `LogicException` before writing anything; registration (form and OAuth) requires `Auth::$userProvider` to be `UserModel` or a subclass. `RegisterController` enforces the same with an explicit check instead of `assert()` (a no-op in production).
 - **PHPDoc/name fixes surfaced by static analysis** — missing imports behind wrong `@var`/`@throws` classes, `isOk()`/`setJson()` calls with the wrong case, filter `before()`/`after()` return types aligned with CodeIgniter's `FilterInterface` (`after()` no longer declares a native `void`), `StatelessAuthenticator::attempt()` declared abstract, credentials documented as `array<string, mixed>` on `AuthenticatorInterface`.
@@ -181,6 +184,7 @@ New per-provider option on `Daycry\Auth\Config\AuthOAuth::$providers`:
 
 ### Documentation
 
+- `docs/12-migration.md`: new "Upgrading from v3.x (and from `daycry/restful`)" section — swapped 401/403 codes of the auth exceptions, removed APIs, stale published `Config\Auth` copies, `trackDeviceSessions` default, module discovery and UUIDs, and how to run migrations on databases that already hold the core tables.
 - `docs/02-configuration.md` — documents `tokenLastUsedThrottle`, `pwnedPasswordsTimeout`, `pwnedPasswordsConnectTimeout`.
 - `docs/10-totp-2fa.md` — documents `totpWindow`.
 - `docs/08-testing.md` — examples updated to the correctly-spelled `injectMockAttributes*` helpers.

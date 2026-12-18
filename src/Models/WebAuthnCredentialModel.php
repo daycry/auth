@@ -15,6 +15,7 @@ namespace Daycry\Auth\Models;
 
 use CodeIgniter\Model;
 use Daycry\Auth\Entities\WebAuthnCredential;
+use Daycry\Auth\Services\UuidGenerator;
 
 class WebAuthnCredentialModel extends Model
 {
@@ -50,7 +51,7 @@ class WebAuthnCredentialModel extends Model
     protected function generateUuid(array $data): array
     {
         if (empty($data['data']['uuid'])) {
-            $data['data']['uuid'] = service('uuid')->uuid7()->toRfc4122();
+            $data['data']['uuid'] = UuidGenerator::uuid7();
         }
 
         return $data;

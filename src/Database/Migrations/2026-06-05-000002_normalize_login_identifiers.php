@@ -18,7 +18,6 @@ use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Forge;
 use CodeIgniter\Database\Migration;
 use CodeIgniter\Exceptions\RuntimeException;
-use Config\Database;
 use Daycry\Auth\Authentication\Authenticators\Session;
 use Daycry\Auth\Config\Auth;
 
@@ -76,7 +75,12 @@ class NormalizeLoginIdentifiers extends Migration
 
         parent::__construct($forge);
 
-        $this->connection = Database::connect($authConfig->DBGroup);
+        $connection = $this->forge->getConnection();
+        if (! $connection instanceof BaseConnection) {
+            throw new RuntimeException('Login-identifier normalization requires a CodeIgniter database driver.');
+        }
+
+        $this->connection = $connection;
         $this->tables     = $authConfig->tables;
     }
 

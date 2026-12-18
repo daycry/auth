@@ -12,6 +12,16 @@ declare(strict_types=1);
  */
 
 return [
+    // Authentication and configuration messages
+    'invalidLibraryImplementation' => 'La configuración de la biblioteca de autenticación no es válida.',
+    'invalidParamsForMethod'       => 'El valor del parámetro {param} no es válido.',
+    'passwordConfirmRequired'      => 'Confirma tu identidad para continuar.',
+    'passwordExpired'              => 'Tu contraseña ha caducado. Cámbiala para continuar.',
+    'passwordHistoryReuse'         => 'Elige una contraseña que no hayas usado recientemente.',
+    'textRestApiKeyTimeLimit'      => 'Demasiadas solicitudes para esta clave de API. Inténtalo más tarde.',
+    'textRestIpAddressTimeLimit'   => 'Demasiadas solicitudes desde esta dirección IP. Inténtalo más tarde.',
+    'unsetPasswordLength'          => 'La longitud mínima de la contraseña no está configurada.',
+
     // Excepciones
     'unknownAuthenticator'  => '{0} no es un autenticador válido.',
     'unknownUserProvider'   => 'No se puede determinar el proveedor de usuario a utilizar.',

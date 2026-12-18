@@ -8,6 +8,7 @@ This document summarises breaking changes between major versions and how to upgr
 - [Upgrading to the next release (`Unreleased`)](#upgrading-to-the-next-release-unreleased)
 - [Upgrading to v5.x](#upgrading-to-v5x)
 - [Upgrading to v4.x — `Config\Auth` split](#upgrading-to-v4x--configauth-split)
+- [Upgrading from v3.x (and from `daycry/restful`)](#upgrading-from-v3x-and-from-daycryrestful)
 - [General upgrade checklist](#general-upgrade-checklist)
 
 ---
@@ -332,6 +333,72 @@ class MyValidator extends BaseValidator
 ```
 
 **Step 5.** Run the test suite — the type system will catch most missed renames.
+
+---
+
+## Upgrading from v3.x (and from `daycry/restful`)
+
+Jumping from `3.0.x` straight to the current `5.x` crosses several releases at once. The sections above describe each release on its own; this one lists what bites when you skip them, collected from a real `3.0.6 → 5.4.4` upgrade.
+
+### ⚠️ HTTP status codes of the auth exceptions are swapped
+
+Since `v3.1.0` the two exceptions follow RFC 9110:
+
+| Exception | 3.0.x | 3.1.0 and later |
+|---|---|---|
+| `AuthenticationException` (no or invalid credentials) | `403` | **`401`** |
+| `AuthorizationException` (authenticated, not allowed) | `401` | **`403`** |
+
+This is a **contract change for API consumers**: clients that refresh tokens on `401`, or show "forbidden" on `403`, now see the opposite code for the same situation. Update the clients and any tests that assert these codes before you deploy.
+
+### Removed or changed APIs
+
+| 3.0.x | Now |
+|---|---|
+| `JWT::getBearerFromHeader()` (protected, used when extending the authenticator) | `getTokenFromRequest()`, shared by the stateless authenticators |
+| `UserIdentityModel::getAccessTokenByRawToken()` | `service('accessTokenRepository')->getAccessTokenByRawToken()` |
+| `User::setUsername($username)` | `User::setUsername(?string $username)` — typed; pass a string or `null` |
+
+### Published `Config\Auth` copies miss the new keys
+
+If you published a **full copy** of `Config\Auth` into `app/Config`, it overrides the package defaults wholesale, so arrays such as `$tables` and `$views` lack the keys added since (`device_sessions`, `audit_logs`, `totp_backup_codes`, `password_history`, `webauthn_credentials`, the `security-*` views…). The symptom is `Undefined array key "device_sessions"` during migrations or at login.
+
+Compare your copy with the package's `src/Config/Auth.php`, `AuthSecurity.php` and `AuthOAuth.php` and add the missing keys — or better, extend the package classes and override only what you change.
+
+Note also that `$sessionConfig['trackDeviceSessions']` exists since `v3.1.0` and defaults to **`true`**: every login now writes an `auth_device_sessions` row and every request checks it (see [Device Sessions](11-device-sessions.md)). Set it to `false` if you do not want that.
+
+### UUID generation needs `michalsn/codeigniter4-uuid`
+
+`users.uuid` and `auth_device_sessions.uuid` are generated with `michalsn/codeigniter4-uuid` (a dependency of this package). If your app restricts module discovery with `Config\Modules::$composerPackages['only']`, include `michalsn/codeigniter4-uuid` there so its `uuid` service is registered; the library also falls back to building the generator itself when the service is missing.
+
+### Running the migrations when you deploy
+
+Run all migrations as part of the deployment, **before** the new code serves traffic:
+
+```bash
+php spark migrate --all
+```
+
+`2026-02-28-000001_add_uuid_columns` backfills a UUID for every existing user and device session. It can be re-run safely: if it is interrupted (MySQL does not roll back DDL, so the column may already exist), run `migrate --all` again and it resumes.
+
+#### Databases that come from the old packages (`daycry/restful`, early `daycry/auth`)
+
+Those databases already contain the core tables (`users`, `auth_users_identities`, `auth_logs`, `auth_rates`, …) but the `migrations` table does not record `2023-12-07-000001_create_core_tables`, so `migrate --all` fails on its first `CREATE TABLE`.
+
+1. **Compare the schema** of each existing table with `src/Database/Migrations/2023-12-07-000001_create_core_tables.php`, column by column, and add whatever is missing by hand. Do not skip this: registering the migration only tells CodeIgniter not to run it.
+2. **Register the core migration as applied** — and any later migration whose tables, columns or indexes your database already has (the schema comparison in step 1 tells you which). Insert one row per migration into the `migrations` table, with the same `namespace` the other rows use for this package:
+
+   ```sql
+   INSERT INTO migrations (version, class, `group`, namespace, time, batch)
+   VALUES ('2023-12-07-000001',
+           'Daycry\\Auth\\Database\\Migrations\\CreateCoreTables',
+           'default', 'Daycry\\Auth', UNIX_TIMESTAMP(), 1);
+   ```
+
+   Check the class name in the migration file and the group in your `Config\Database`. Run `php spark migrate:status` afterwards: the registered migrations must show as applied and the rest as pending.
+3. Run `php spark migrate --all` for the remaining migrations.
+
+Test the whole sequence on a copy of the production database first.
 
 ---
 
