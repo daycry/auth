@@ -71,10 +71,9 @@ class AttemptHandler
     private function createNewAttempt(string $ipAddress): void
     {
         $attempt = [
-            'user_id'      => auth()->user()?->id,
-            'ip_address'   => $ipAddress,
-            'attempts'     => 1,
-            'hour_started' => time(),
+            'user_id'    => auth()->user()?->id,
+            'ip_address' => $ipAddress,
+            'attempts'   => 1,
         ];
 
         $this->attemptModel->save($attempt);
