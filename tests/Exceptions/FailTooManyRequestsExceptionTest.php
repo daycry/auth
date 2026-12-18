@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Tests\Exceptions;
 
 use Daycry\Auth\Exceptions\FailTooManyRequestsException;
+use ReflectionProperty;
 use Tests\Support\TestCase;
 
 /**
@@ -26,7 +27,7 @@ final class FailTooManyRequestsExceptionTest extends TestCase
         $e = FailTooManyRequestsException::forApiKeyLimit('abc-123');
 
         $this->assertSame(429, $e->getCode());
-        $this->assertFalse(FailTooManyRequestsException::$authorized);
+        $this->assertFalse($e->authorized);
     }
 
     public function testForInvalidAttemptsLimitReturns429(): void
@@ -34,7 +35,7 @@ final class FailTooManyRequestsExceptionTest extends TestCase
         $e = FailTooManyRequestsException::forInvalidAttemptsLimit();
 
         $this->assertSame(429, $e->getCode());
-        $this->assertFalse(FailTooManyRequestsException::$authorized);
+        $this->assertFalse($e->authorized);
     }
 
     public function testForIpAddressTimeLimitReturns429(): void
@@ -42,6 +43,21 @@ final class FailTooManyRequestsExceptionTest extends TestCase
         $e = FailTooManyRequestsException::forIpAddressTimeLimit();
 
         $this->assertSame(429, $e->getCode());
-        $this->assertFalse(FailTooManyRequestsException::$authorized);
+        $this->assertFalse($e->authorized);
+    }
+
+    public function testAuthorizedIsAnInstancePropertyLikeTheOtherAuthExceptions(): void
+    {
+        $property = new ReflectionProperty(FailTooManyRequestsException::class, 'authorized');
+
+        $this->assertFalse($property->isStatic(), 'ExceptionHandler reads $ex->authorized; a static property raises an ErrorException');
+        $this->assertTrue((new FailTooManyRequestsException('limit'))->authorized);
+    }
+
+    public function testOneLimitedRequestDoesNotLeakIntoTheNextException(): void
+    {
+        FailTooManyRequestsException::forInvalidAttemptsLimit();
+
+        $this->assertTrue((new FailTooManyRequestsException('other'))->authorized);
     }
 }

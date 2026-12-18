@@ -22,6 +22,7 @@ use Daycry\Auth\Entities\UserIdentity;
 use Daycry\Auth\Exceptions\InvalidArgumentException;
 use Daycry\Auth\Exceptions\ValidationException;
 use Daycry\Auth\Interfaces\UserProviderInterface;
+use Daycry\Auth\Services\UuidGenerator;
 use Faker\Generator;
 
 /**
@@ -83,7 +84,7 @@ class UserModel extends BaseModel implements UserProviderInterface
     protected function generateUuid(array $data): array
     {
         if (empty($data['data']['uuid'])) {
-            $data['data']['uuid'] = service('uuid')->uuid7()->toRfc4122();
+            $data['data']['uuid'] = UuidGenerator::uuid7();
         }
 
         return $data;

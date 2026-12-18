@@ -13,9 +13,12 @@ declare(strict_types=1);
 
 namespace Daycry\Auth\Database\Migrations;
 
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Forge;
 use CodeIgniter\Database\Migration;
+use Config\Database;
 use Daycry\Auth\Config\Auth;
+use Daycry\Auth\Services\UuidGenerator;
 
 /**
  * Adds a `uuid` column (UUID v7, unique) to the users and device_sessions tables.
@@ -26,6 +29,11 @@ use Daycry\Auth\Config\Auth;
 class AddUuidColumns extends Migration
 {
     private array $tables;
+
+    /**
+     * Concrete DB connection (typed for fieldExists() / getIndexData()).
+     */
+    private readonly BaseConnection $connection;
 
     public function __construct(?Forge $forge = null)
     {
@@ -38,26 +46,48 @@ class AddUuidColumns extends Migration
 
         parent::__construct($forge);
 
-        $this->tables = $authConfig->tables;
+        $this->connection = Database::connect($authConfig->DBGroup);
+        $this->tables     = $authConfig->tables;
     }
 
     public function up(): void
     {
         foreach ([$this->tables['users'], $this->tables['device_sessions']] as $table) {
-            // Add as nullable first (avoids issues with existing rows and SQLite ALTER TABLE)
-            $this->forge->addColumn($table, [
-                'uuid' => ['type' => 'varchar', 'constraint' => 36, 'null' => true, 'after' => 'id'],
-            ]);
+            // Every step is guarded so a run interrupted half-way (MySQL does
+            // not roll back DDL) can simply be retried. The connection caches
+            // field lists, so drop that cache before asking.
+            $this->connection->resetDataCache();
+            if (! $this->connection->fieldExists('uuid', $table)) {
+                // Nullable first (avoids issues with existing rows and SQLite ALTER TABLE)
+                $this->forge->addColumn($table, [
+                    'uuid' => ['type' => 'varchar', 'constraint' => 36, 'null' => true, 'after' => 'id'],
+                ]);
+            }
 
             // Backfill existing rows with UUID v7 (DB-agnostic PHP generation).
             // Use updateBatch in chunks to avoid one query per row on large tables —
             // a fresh install on a populated DB now does O(N/chunk) UPDATEs instead of O(N).
             $this->backfillUuids($table);
 
-            // Add unique index
-            $this->forge->addUniqueKey('uuid');
-            $this->forge->processIndexes($table);
+            if (! $this->hasUuidIndex($table)) {
+                $this->forge->addUniqueKey('uuid');
+                $this->forge->processIndexes($table);
+            }
         }
+    }
+
+    /**
+     * Whether an index on exactly the `uuid` column already exists.
+     */
+    private function hasUuidIndex(string $table): bool
+    {
+        foreach ($this->connection->getIndexData($table) as $index) {
+            if ((array) $index->fields === ['uuid']) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -87,7 +117,7 @@ class AddUuidColumns extends Migration
             foreach ($rows as $row) {
                 $batch[] = [
                     'id'   => $row['id'],
-                    'uuid' => service('uuid')->uuid7()->toRfc4122(),
+                    'uuid' => UuidGenerator::uuid7(),
                 ];
             }
 

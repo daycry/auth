@@ -16,30 +16,44 @@ namespace Daycry\Auth\Exceptions;
 use CodeIgniter\Exceptions\RuntimeException;
 use Config\Services;
 
+/**
+ * HTTP 429: a rate limit or the invalid-attempts limit was reached.
+ */
 class FailTooManyRequestsException extends RuntimeException
 {
-    protected $code           = 429;
-    public static $authorized = true;
+    protected $code = 429;
 
-    public static function forApiKeyLimit(string $key)
+    /**
+     * Whether the request counts as authorized in the request log.
+     *
+     * An instance property, like the other auth exceptions: `ExceptionHandler`
+     * reads `$ex->authorized`, and a static property there raised an
+     * ErrorException that turned every 429 into a 500.
+     */
+    public bool $authorized = true;
+
+    public static function forApiKeyLimit(string $key): self
     {
-        self::$authorized = false;
-        $parser           = Services::parser();
+        $parser = Services::parser();
 
-        return new self($parser->setData(['key' => $key])->renderString(lang('Auth.textRestApiKeyTimeLimit')));
+        return self::unauthorized($parser->setData(['key' => $key])->renderString(lang('Auth.textRestApiKeyTimeLimit')));
     }
 
-    public static function forInvalidAttemptsLimit()
+    public static function forInvalidAttemptsLimit(): self
     {
-        self::$authorized = false;
-
-        return new self(lang('Auth.throttled'));
+        return self::unauthorized(lang('Auth.throttled'));
     }
 
-    public static function forIpAddressTimeLimit()
+    public static function forIpAddressTimeLimit(): self
     {
-        self::$authorized = false;
+        return self::unauthorized(lang('Auth.textRestIpAddressTimeLimit'));
+    }
 
-        return new self(lang('Auth.textRestIpAddressTimeLimit'));
+    private static function unauthorized(string $message): self
+    {
+        $exception             = new self($message);
+        $exception->authorized = false;
+
+        return $exception;
     }
 }

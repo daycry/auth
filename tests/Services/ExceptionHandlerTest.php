@@ -16,6 +16,7 @@ namespace Tests\Services;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Validation\Validation;
+use Daycry\Auth\Exceptions\FailTooManyRequestsException;
 use Daycry\Auth\Services\ExceptionHandler;
 use Daycry\Auth\Services\RequestLogger;
 use Exception;
@@ -77,6 +78,29 @@ final class ExceptionHandlerTest extends DatabaseTestCase
         );
 
         $this->assertInstanceOf(ResponseInterface::class, $result);
+    }
+
+    public function testRateLimitExceptionIsAnsweredWith429InsteadOfAnErrorException(): void
+    {
+        $request = $this->createMock(IncomingRequest::class);
+        $request->method('isAJAX')->willReturn(false);
+
+        $controller = new class () {
+            public function fail($message, $code): ResponseInterface
+            {
+                return service('response')->setStatusCode($code)->setJSON(['error' => $message]);
+            }
+        };
+
+        $result = $this->handler->handleException(
+            FailTooManyRequestsException::forInvalidAttemptsLimit(),
+            $request,
+            $this->createStub(ResponseInterface::class),
+            null,
+            $controller,
+        );
+
+        $this->assertSame(429, $result->getStatusCode());
     }
 
     public function testHandleExceptionWithoutAuthorizedProperty(): void
